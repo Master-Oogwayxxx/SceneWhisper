@@ -668,6 +668,61 @@ def test_mark_existing_files_marks_resolution_from_video_height():
         db.close()
 
 
+def test_mark_existing_files_prefers_resolution_selected_by_filter():
+    from datetime import datetime
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from src.api.r18 import _mark_existing_files
+    from src.models.models import ActressWork
+    from src.schemas.db_helper import Base
+    from src.schemas.file import FileRecord
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(bind=engine)
+    db = sessionmaker(bind=engine)()
+    now = datetime.now()
+    try:
+        db.add_all([
+            FileRecord(
+                id="file-1080p",
+                name="ABC-123-1080p.mp4",
+                path="/videos/ABC-123-1080p.mp4",
+                size=1,
+                directory_id="dir-1",
+                file_type="video",
+                height=1080,
+                created_at=now,
+                modified_at=now,
+                is_deleted=False,
+            ),
+            FileRecord(
+                id="file-720p",
+                name="ABC-123-720p.mp4",
+                path="/videos/ABC-123-720p.mp4",
+                size=1,
+                directory_id="dir-1",
+                file_type="video",
+                height=720,
+                created_at=now,
+                modified_at=now,
+                is_deleted=False,
+            ),
+        ])
+        db.commit()
+
+        [work] = _mark_existing_files(
+            [ActressWork(content_id="abc123")],
+            db,
+            {"sd", "720p"},
+        )
+
+        assert work.resolution == "720p"
+    finally:
+        db.close()
+
+
 def test_resolve_badge_filter_includes_uncensored_matches(monkeypatch):
     from datetime import datetime
 

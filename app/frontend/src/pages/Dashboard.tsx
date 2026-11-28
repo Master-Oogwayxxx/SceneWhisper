@@ -379,20 +379,29 @@ export const Dashboard = ({ tab, setTab, statsMinimized, highlightedTaskId, high
       createdAt: new Date(),
     };
 
-    try {
-      const response = await taskApi.addTaskVideo(newTask);
-      void Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
-        queryClient.invalidateQueries({ queryKey: ['stats'] }),
-        queryClient.invalidateQueries({ queryKey: ['tasks', 'active-file-badges'] }),
-        queryClient.invalidateQueries({ queryKey: ['r18'] }),
-      ]);
-      if (!response.duplicate) {
-        toast.success('Task created successfully');
-      }
-    } catch (err) {
-      toast.error('Failed to add video');
-    }
+    await taskApi.addTaskVideo(newTask);
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['stats'] }),
+      queryClient.invalidateQueries({ queryKey: ['tasks', 'active-file-badges'] }),
+      queryClient.invalidateQueries({ queryKey: ['r18'] }),
+    ]);
+  };
+
+  const handleCreateTasks = async (taskData: Omit<Task, 'id' | 'createdAt'>[]) => {
+    const newTasks: Task[] = taskData.map(task => ({
+      ...task,
+      id: typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      createdAt: new Date(),
+    }));
+    const response = await taskApi.addTaskVideos(newTasks);
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['stats'] }),
+      queryClient.invalidateQueries({ queryKey: ['tasks', 'active-file-badges'] }),
+      queryClient.invalidateQueries({ queryKey: ['r18'] }),
+    ]);
+    return response;
   };
 
   const handleCancelTask = async (taskId: string): Promise<void> => {
@@ -878,6 +887,7 @@ export const Dashboard = ({ tab, setTab, statsMinimized, highlightedTaskId, high
         selectedFiles={selectedFiles}
         tasks={tasksQuery.data?.tasks ?? []}
         onCreateTask={handleCreateTask}
+        onCreateTasks={handleCreateTasks}
         onTaskCreated={() => {
           queryClient.invalidateQueries({ queryKey: ['stats'] });
           queryClient.invalidateQueries({ queryKey: ['tasks', 'active-file-badges'] });

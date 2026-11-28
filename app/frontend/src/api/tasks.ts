@@ -1,4 +1,4 @@
-import { Task, AddTaskResponse, TaskStatus, TasksResponse } from '@/types/types'
+import { Task, AddTaskResponse, BulkAddTaskResponse, TaskStatus, TasksResponse } from '@/types/types'
 import type { TaskFilters } from '@/components/TaskFilterDialog'
 
 import { API_BASE, apiUrl } from '@/api/client'
@@ -105,6 +105,21 @@ export const taskApi = {
       const err = new Error(error.detail || 'Failed to add video') as Error & { status: number }
       err.status = res.status
       throw err
+    }
+
+    return res.json()
+  },
+
+  async addTaskVideos(tasks: Task[]): Promise<BulkAddTaskResponse> {
+    const res = await fetch(`${API_BASE}/tasks/add_videos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tasks }),
+    })
+
+    if (!res.ok) {
+      const error = await res.json()
+      throw new Error(error.detail || 'Failed to add videos')
     }
 
     return res.json()

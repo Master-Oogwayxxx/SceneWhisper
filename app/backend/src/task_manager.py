@@ -986,7 +986,12 @@ class TaskManager:
             file_id=file_id,
         )
 
-    async def add_task(self, task: Task) -> tuple[bool, Task | None]:
+    async def add_task(
+        self,
+        task: Task,
+        *,
+        persist_queue_positions: bool = True,
+    ) -> tuple[bool, Task | None]:
         """Add a task to the queue.
 
         Returns:
@@ -1027,7 +1032,10 @@ class TaskManager:
             self._globally_paused_task_ids.add(task.id)
             logging.info(f"[add_task] Globally paused — task {task.id} added as PAUSED")
         else:
-            await self._enqueue_with_priority(task.id)
+            await self._enqueue_with_priority(
+                task.id,
+                persist_positions=persist_queue_positions,
+            )
             logging.info(f"[add_task] Task {task.id} queued. Queue size: {self.task_queue.qsize()}")
 
         file_name = task.file.name if task.file else "merge task"

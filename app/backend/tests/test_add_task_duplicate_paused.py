@@ -253,3 +253,29 @@ async def test_add_task_skips_empty_file_and_emits_notification(enabled_file):
     mock_emit.assert_called_once()
     assert mock_emit.call_args.args[0] == NotificationType.TASK_FAILED
     assert mock_emit.call_args.args[1] == "Empty file not queued"
+
+
+def test_add_videos_defers_and_persists_queue_positions_once(client, enabled_file):
+    """Bulk creation defers per-task position writes and persists once at the end."""
+    test_client, manager = client
+    file_id, file_path = enabled_file
+    first = _build_task_request(file_id, file_path, "bulk-task-1")
+    second = _build_task_request("file-2", file_path, "bulk-task-2")
+    second.file.name = "enabled_video_2.mp4"
+
+    async def fake_add(task, db, *, persist_queue_positions=True):
+        assert persist_queue_positions is False
+        return {"message": "queued", "duplicate": False, "tasks": [task]}
+
+    with patch("src.api.tasks._add_task_video", side_effect=fake_add) as add_video, \
+         patch.object(manager, "_persist_queue_positions", new_callable=AsyncMock) as persist:
+        response = test_client.post(
+            "/api/tasks/add_videos",
+            json={"tasks": [first.model_dump(mode="json"), second.model_dump(mode="json")]},
+        )
+
+    assert response.status_code == 200
+    assert len(response.json()["results"]) == 2
+    assert response.json()["failures"] == []
+    assert add_video.call_count == 2
+    persist.assert_awaited_once_with()

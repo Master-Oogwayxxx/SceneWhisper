@@ -48,6 +48,10 @@ class BulkPauseRequest(BaseModel):
     task_ids: list[str]
 
 
+class BulkAddVideoRequest(BaseModel):
+    tasks: list[Task]
+
+
 @router.post("/tasks/global-pause")
 async def global_pause():
     """Pause all queued and processing tasks globally."""
@@ -142,9 +146,13 @@ async def get_file_badges():
     return await loop.run_in_executor(None, get_file_badge_tasks)
 
 
-@router.post("/tasks/add_video")
-async def add_task_video(task: Task, db: Session = Depends(db_session)):
-    """Add video to queue"""
+async def _add_task_video(
+    task: Task,
+    db: Session,
+    *,
+    persist_queue_positions: bool = True,
+):
+    """Validate and add one video task, optionally deferring queue persistence."""
     path = Path(task.file.path)
 
     loop = asyncio.get_running_loop()
@@ -236,7 +244,10 @@ async def add_task_video(task: Task, db: Session = Depends(db_session)):
             nvenc_overwrite_original=task.nvenc_overwrite_original,
         )
 
-        queued, existing_task = await task_manager.add_task(video_task)
+        queued, existing_task = await task_manager.add_task(
+            video_task,
+            persist_queue_positions=persist_queue_positions,
+        )
 
         if not queued and not existing_task:
             return {
@@ -266,6 +277,44 @@ async def add_task_video(task: Task, db: Session = Depends(db_session)):
     except Exception as e:
         logging.error(f"Error adding task: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to add task for {path}: {str(e)}")
+
+
+@router.post("/tasks/add_video")
+async def add_task_video(task: Task, db: Session = Depends(db_session)):
+    """Add one video to the queue."""
+    return await _add_task_video(task, db)
+
+
+@router.post("/tasks/add_videos")
+async def add_task_videos(body: BulkAddVideoRequest, db: Session = Depends(db_session)):
+    """Add multiple videos and persist the resulting queue order once."""
+    results = []
+    failures = []
+    queued_any = False
+
+    for task in body.tasks:
+        try:
+            result = await _add_task_video(
+                task,
+                db,
+                persist_queue_positions=False,
+            )
+            results.append({"file_name": task.file.name, **result})
+            queued_any = queued_any or bool(result.get("tasks")) and not result.get("duplicate", False)
+        except HTTPException as exc:
+            failures.append({
+                "file_name": task.file.name,
+                "status": exc.status_code,
+                "detail": exc.detail,
+            })
+
+    if queued_any and not task_manager.is_globally_paused:
+        try:
+            await task_manager._persist_queue_positions()
+        except Exception:
+            logging.exception("Unable to persist queue positions after bulk task creation")
+
+    return {"results": results, "failures": failures}
 
 
 @router.post("/tasks/reorder")

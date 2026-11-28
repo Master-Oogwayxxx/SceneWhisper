@@ -759,7 +759,11 @@ def _resolve_badge_filter(
     return include, exclude
 
 
-def _mark_existing_files(items: list[ActressWork], db: Session) -> list[ActressWork]:
+def _mark_existing_files(
+    items: list[ActressWork],
+    db: Session,
+    preferred_resolutions: set[str] | None = None,
+) -> list[ActressWork]:
     """Annotate works whose catalog id appears in indexed or historical file names."""
     search_ids = sorted({sid for work in items if (sid := _work_file_search_id(work))})
     if not search_ids:
@@ -771,7 +775,7 @@ def _mark_existing_files(items: list[ActressWork], db: Session) -> list[ActressW
     found_ids: set[str] = set()
     uncensored_ids: set[str] = set()
     subtitled_ids: set[str] = set()
-    resolution_by_sid: dict[str, str] = {}
+    resolutions_by_sid: dict[str, set[str]] = {}
     for video_row in video_rows:
         matching_ids = _matching_search_ids(search_pairs, video_row.name)
         if not matching_ids:
@@ -786,7 +790,7 @@ def _mark_existing_files(items: list[ActressWork], db: Session) -> list[ActressW
         if not bucket:
             continue
         for sid in matching_ids:
-            resolution_by_sid.setdefault(sid, bucket)
+            resolutions_by_sid.setdefault(sid, set()).add(bucket)
 
     for row in rows:
         if (row.file_type or "").lower() == "video":
@@ -849,17 +853,28 @@ def _mark_existing_files(items: list[ActressWork], db: Session) -> list[ActressW
             deleted_ids.update(matching_ids)
 
     annotated: list[ActressWork] = []
+    resolution_order = ("sd", "720p", "1080p", "1440p", "4k")
     for work in items:
         sid = _work_file_search_id(work)
         file_exists = sid in found_ids
         local_file_state = "present" if sid in present_ids else "deleted" if sid in deleted_ids else None
+        available_resolutions = resolutions_by_sid.get(sid, set())
+        displayed_resolution = next(
+            (
+                bucket
+                for bucket in resolution_order
+                if bucket in available_resolutions
+                and (preferred_resolutions is None or bucket in preferred_resolutions)
+            ),
+            None,
+        )
         annotated.append(
             work.model_copy(
                 update={
                     "file_exists": file_exists,
                     "is_uncensored": sid in uncensored_ids,
                     "is_subtitled": sid in subtitled_ids,
-                    "resolution": resolution_by_sid.get(sid),
+                    "resolution": displayed_resolution,
                     "local_file_state": local_file_state,
                 }
             )
@@ -1114,7 +1129,10 @@ async def list_actress_works(
     items = [ActressWork(**w) for w in rows]
     items = _apply_cached_work_translations(items)
     enrichment_started = time.perf_counter()
-    items = _mark_existing_files(items, db)
+    requested_resolutions = {
+        value.strip() for value in (resolution or "").split(",") if value.strip()
+    }
+    items = _mark_existing_files(items, db, requested_resolutions or None)
     enrichment_seconds = time.perf_counter() - enrichment_started
     logging.info(
         "Actress works loaded actress_id=%s skip=%s limit=%s total=%s filters=%.3fs torrent=%.3fs query=%.3fs enrichment=%.3fs request=%.3fs",

@@ -162,6 +162,21 @@ export interface AddTaskResponse {
   existing_status?: TaskStatus
 }
 
+export interface BulkAddTaskFailure {
+  file_name: string
+  status: number
+  detail: string
+}
+
+export interface BulkAddTaskResult extends AddTaskResponse {
+  file_name: string
+}
+
+export interface BulkAddTaskResponse {
+  results: BulkAddTaskResult[]
+  failures: BulkAddTaskFailure[]
+}
+
 export interface Stats {
   total: number
   queued: number

@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn, formatFileSize } from '@/lib/utils';
-import { Task, File, Directory } from '@/types/types';
+import { Task, File, Directory, BulkAddTaskResponse } from '@/types/types';
 import { ScrollArea } from './ui/scroll-area';
 import { Switch } from './ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
@@ -106,6 +106,7 @@ interface TaskDialogProps {
   selectedFiles?: File[];
   tasks?: Task[];
   onCreateTask: (task: Omit<Task, 'id' | 'createdAt'>) => void | Promise<void>;
+  onCreateTasks?: (tasks: Omit<Task, 'id' | 'createdAt'>[]) => Promise<BulkAddTaskResponse>;
   onTaskCreated?: () => void | Promise<void>;
   directoryTree?: Directory; // New prop for directory tree
   initialTaskType?: TaskDialogTaskType;
@@ -239,7 +240,7 @@ function DirectoryTreeNode({
   );
 }
 
-export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, selectedFiles = [], tasks = [], onCreateTask, onTaskCreated, directoryTree, initialTaskType, initialLanguage, initialOverwriteScenes, initialOverwriteSplit, initialOverwriteSubtitles, initialDeleteVideoAfterCompletion, initialNvencOverwriteOriginal, initialSceneDetector, dialogTitle, submitLabel }: TaskDialogProps) {
+export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, selectedFiles = [], tasks = [], onCreateTask, onCreateTasks, onTaskCreated, directoryTree, initialTaskType, initialLanguage, initialOverwriteScenes, initialOverwriteSplit, initialOverwriteSubtitles, initialDeleteVideoAfterCompletion, initialNvencOverwriteOriginal, initialSceneDetector, dialogTitle, submitLabel }: TaskDialogProps) {
   const { settings } = useSettings();
   const mergeMutation = useMergeTask();
   const [taskType, setTaskType] = useState<TaskDialogTaskType | null>(initialTaskType ?? null);
@@ -329,8 +330,7 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
         toast.success('Merge task created successfully!');
         onOpenChange(false);
       } else {
-        await Promise.all(localFiles.map(async file => {
-          const taskData: Omit<Task, 'id' | 'createdAt'> = {
+        const taskData = localFiles.map((file): Omit<Task, 'id' | 'createdAt'> => ({
             file: file,
             type: taskType,
             status: 'queued' as const,
@@ -347,9 +347,43 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
             scene_detector: sceneDetector || settings.scene_detector,
             delete_video_after_completion: deleteVideoAfterCompletion,
             nvenc_overwrite_original: nvencOverwriteOriginal,
-          };
-          await onCreateTask(taskData);
         }));
+
+        let createdCount = 0;
+        let skippedCount = 0;
+        const failedFiles: string[] = [];
+
+        if (onCreateTasks) {
+          let response: BulkAddTaskResponse;
+          try {
+            response = await onCreateTasks(taskData);
+          } catch {
+            toast.error('Failed to submit the task batch. Please try again.');
+            return;
+          }
+          createdCount = response.results.filter(result => !result.duplicate && result.tasks.length > 0).length;
+          skippedCount = response.results.length - createdCount;
+          failedFiles.push(...response.failures.map(failure => failure.file_name));
+        } else {
+          for (const task of taskData) {
+            try {
+              await onCreateTask(task);
+              createdCount += 1;
+            } catch {
+              failedFiles.push(task.file.name);
+            }
+          }
+        }
+
+        if (failedFiles.length > 0) {
+          toast.error(
+            `${createdCount} task${createdCount === 1 ? '' : 's'} added; ${failedFiles.length} failed: ${failedFiles.join(', ')}`,
+          );
+        } else {
+          toast.success(
+            `${createdCount} task${createdCount === 1 ? '' : 's'} created${skippedCount ? `; ${skippedCount} skipped` : ''}`,
+          );
+        }
 
         // Closing must not wait for cache refresh/invalidation callbacks.
         onOpenChange(false);

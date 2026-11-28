@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -33,6 +34,7 @@ configure_logging()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from src.api.directory import router as directory_router
 from src.api.directory_monitors import router as directory_monitors_router
 from src.api.file import router as files_router
@@ -59,6 +61,7 @@ from src.workers.scraper_scheduler import scraper_scheduler
 from src.workers.sha256_worker import sha256_worker
 
 
+@asynccontextmanager
 async def lifespan(app: FastAPI):
 
     loop = asyncio.get_running_loop()

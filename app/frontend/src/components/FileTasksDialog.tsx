@@ -94,7 +94,7 @@ export function FileTasksDialog({ file, open, onOpenChange }: FileTasksDialogPro
           )}
 
           {!isLoading && !error && tasks.length > 0 && (
-            <div className="space-y-2 min-[1920px]:grid min-[1920px]:grid-cols-3 min-[1920px]:gap-2 min-[1920px]:space-y-0">
+            <div className="space-y-2">
               {tasks.map((task) => (
                 <TaskCard key={task.id} task={task} compact onUnpauseTask={handleUnpause} onDeleteTask={handleDeleteTask} />
               ))}

@@ -49,6 +49,7 @@ from src.api.settings import router as settings_router
 from src.api.tasks import router, task_manager
 from src.api.tools import router as tools_router
 from src.crud.task import get_all_tasks, update_task
+from src.notification_service import set_notification_loop
 from src.schemas.db_helper import close_db, get_db, init_db
 from src.schemas.r18_db import ensure_r18_indexes
 from src.schemas.task import TaskRecord
@@ -65,7 +66,6 @@ from src.workers.sha256_worker import sha256_worker
 async def lifespan(app: FastAPI):
 
     loop = asyncio.get_running_loop()
-    from src.notification_service import set_notification_loop
 
     set_notification_loop(loop)
 
@@ -180,7 +180,7 @@ allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5175").split(",
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins for development; change in production
+    allow_origins=["*"],  # Allows all origins for development; change in production
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

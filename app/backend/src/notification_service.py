@@ -6,6 +6,8 @@ from .models.notification import NotificationType
 from .ws_manager import ws_manager
 
 _main_loop: asyncio.AbstractEventLoop | None = None
+# The FastAPI loop runs on the server thread. Synchronous workers cannot use
+# asyncio.get_running_loop(), so keep a reference for cross-thread broadcasts.
 
 
 def set_notification_loop(loop: asyncio.AbstractEventLoop) -> None:
@@ -40,13 +42,21 @@ def emit_notification_sync(
     task_id: str | None = None,
     file_id: str | None = None,
 ) -> None:
-    """Create and broadcast a notification from a background thread. Never raises."""
+    """Create and broadcast a notification from a background thread. Never raises.
+
+    This function is synchronous because callers may be ordinary worker
+    threads. The WebSocket manager is async, so its coroutine must be handed
+    back to FastAPI's event loop with run_coroutine_threadsafe().
+    """
     try:
         notif = create_notification(type, title, message, task_id, file_id)
         loop = _main_loop
         if loop is None or not loop.is_running():
             logging.warning("Notification loop unavailable; stored notification in DB only")
             return
+        # Do not call get_running_loop() here: this worker thread has no loop.
+        # Schedule the async broadcast on the loop captured during FastAPI
+        # startup, then wait briefly so broadcast errors are observed here.
         future = asyncio.run_coroutine_threadsafe(
             ws_manager.broadcast({"event": "notification", "data": notif.model_dump()}),
             loop,

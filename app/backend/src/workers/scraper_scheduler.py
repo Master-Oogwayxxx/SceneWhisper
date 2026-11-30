@@ -16,6 +16,8 @@ from ..models.models import ScraperSource
 from ..ws_manager import ws_manager
 from ..utils import calculate_next_run, utc_isoformat
 
+logger = logging.getLogger(__name__)
+
 VIDEO_CODE_RE = re.compile(r"\b([A-Z]{2,8}[-_]\d{2,6})(?:[-_](?:RM|SUB|UN))?\b", re.IGNORECASE)
 LINK_RE = re.compile(r"<a\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.IGNORECASE | re.DOTALL)
 REL_NEXT_RE = re.compile(r"\brel=[\"'][^\"']*\bnext\b[^\"']*[\"']", re.IGNORECASE)
@@ -160,7 +162,7 @@ def _fetch_page_with_retry(url: str) -> str:
     except Exception as exc:
         if not _is_transient_fetch_error(exc):
             raise
-        logging.warning(
+        logger.warning(
             "scraper transient fetch failure for %s (%s); retrying in %.0f seconds",
             url,
             _http_error_status_code(exc) or str(exc),
@@ -394,7 +396,7 @@ def scrape_all_pages(
             progress_callback(current_url, len(visited), total_pages_estimate)
 
     if pending:
-        logging.warning("Scraper reached page crawl limit of %s for %s", MAX_CRAWL_PAGES, source_url)
+        logger.warning("Scraper reached page crawl limit of %s for %s", MAX_CRAWL_PAGES, source_url)
 
     return list(videos.values()), len(visited)
 
@@ -414,7 +416,7 @@ def scrape_all_pages_with_name_fallback(
         retry_url = _build_reversed_name_retry_url(source_url, actress_name)
         if not retry_url:
             raise
-        logging.info("scraper retrying %s with reversed actress name URL %s", source_url, retry_url)
+        logger.info("scraper retrying %s with reversed actress name URL %s", source_url, retry_url)
         videos, pages_scraped = scrape_all_pages(retry_url, source_id, progress_callback=progress_callback)
         return videos, pages_scraped, retry_url
 
@@ -497,7 +499,7 @@ async def run_scraper_source(source: ScraperSource, selected_urls: list[str] | N
                         "blocked": is_blocked_website,
                     }
                 )
-                logging.warning(
+                logger.warning(
                     "scraper source %s skipped failed website %s (%s)",
                     source.id,
                     source_url,
@@ -564,7 +566,7 @@ async def run_scraper_source(source: ScraperSource, selected_urls: list[str] | N
     except asyncio.CancelledError:
         raise
     except Exception as exc:
-        logging.error("scraper source %s failed: %s", source.id, exc, exc_info=True)
+        logger.error("scraper source %s failed: %s", source.id, exc, exc_info=True)
         next_run = calculate_next_run(source.schedule.model_dump())
         failed_source = source.model_copy(
             update={
@@ -607,7 +609,7 @@ async def run_due_scrapers() -> None:
                         [actress_id],
                     )
                 except ValueError:
-                    logging.warning("Ignoring malformed metadata scraper source id: %s", source.id)
+                    logger.warning("Ignoring malformed metadata scraper source id: %s", source.id)
 
 
 async def refresh_scraper_next_runs() -> None:
@@ -626,10 +628,10 @@ async def scraper_scheduler() -> None:
     try:
         await refresh_scraper_next_runs()
     except Exception as exc:
-        logging.error("failed to refresh scraper next runs at startup: %s", exc, exc_info=True)
+        logger.error("failed to refresh scraper next runs at startup: %s", exc, exc_info=True)
     while True:
         try:
             await run_due_scrapers()
         except Exception as exc:
-            logging.error("scraper_scheduler error: %s", exc, exc_info=True)
+            logger.error("scraper_scheduler error: %s", exc, exc_info=True)
         await asyncio.sleep(60)

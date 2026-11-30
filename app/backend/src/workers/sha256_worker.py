@@ -9,6 +9,8 @@ from typing import Optional
 from ..schemas.db_helper import SessionLocal
 from ..schemas.file import FileRecord
 
+logger = logging.getLogger(__name__)
+
 _BATCH_SIZE = 10
 _YIELD_BETWEEN_FILES = 0.05  # seconds — yields to event loop between hashes
 _IDLE_POLL_INTERVAL = 60  # seconds — how long to sleep when no unhashed files remain
@@ -22,7 +24,7 @@ def _compute_sha256(path: str) -> Optional[str]:
                 h.update(chunk)
         return h.hexdigest()
     except Exception as e:
-        logging.warning("sha256 computation failed for %s: %s", path, e)
+        logger.warning("sha256 computation failed for %s: %s", path, e)
         return None
 
 
@@ -68,9 +70,9 @@ async def sha256_worker() -> None:
                 try:
                     digest = await loop.run_in_executor(None, _compute_sha256, record_path)
                     updates.append((record_id, digest or ""))
-                    logging.debug("sha256 computed for %s", record_name)
+                    logger.debug("sha256 computed for %s", record_name)
                 except Exception as e:
-                    logging.warning("sha256 worker failed for %s: %s", record_path, e)
+                    logger.warning("sha256 worker failed for %s: %s", record_path, e)
 
                 await asyncio.sleep(_YIELD_BETWEEN_FILES)
 
@@ -81,5 +83,5 @@ async def sha256_worker() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logging.error("sha256_worker error: %s", e)
+            logger.error("sha256_worker error: %s", e)
             await asyncio.sleep(5)

@@ -13,6 +13,8 @@ from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import Session, sessionmaker
 
+logger = logging.getLogger(__name__)
+
 # Database file location - stored in the configured persistent volume in Docker,
 # or in the backend's local data directory when running uvicorn/npm dev locally.
 # DB_STORAGE_PATH remains an explicit override for either environment.
@@ -81,10 +83,10 @@ def _cleanup_orphaned_tasks():
             for task in orphaned:
                 db.delete(task)
             db.commit()
-            logging.info(f"Cleaned up {count} orphaned tasks with missing files")
+            logger.info(f"Cleaned up {count} orphaned tasks with missing files")
     except Exception as e:
         # Log but don't fail startup if cleanup has issues (schema mismatch, etc)
-        logging.warning(f"Could not clean up orphaned tasks on startup: {e}")
+        logger.warning(f"Could not clean up orphaned tasks on startup: {e}")
         db.rollback()
     finally:
         db.close()
@@ -97,7 +99,7 @@ def _ensure_ignore_patterns_column():
         if "ignore_patterns" not in existing:
             conn.execute(text("ALTER TABLE settings ADD COLUMN ignore_patterns TEXT"))
             conn.commit()
-            logging.info("Migrated: added ignore_patterns column to settings")
+            logger.info("Migrated: added ignore_patterns column to settings")
 
 
 def _ensure_merge_input_paths_column():
@@ -107,7 +109,7 @@ def _ensure_merge_input_paths_column():
         if "merge_input_paths" not in existing:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN merge_input_paths TEXT"))
             conn.commit()
-            logging.info("Migrated: added merge_input_paths column to tasks")
+            logger.info("Migrated: added merge_input_paths column to tasks")
 
 
 def _ensure_selected_scan_directories_column() -> None:
@@ -126,7 +128,7 @@ def _ensure_task_scene_detector_column() -> None:
         if "scene_detector" not in cols:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN scene_detector TEXT"))
             conn.commit()
-            logging.info("Migrated: added scene_detector column to tasks")
+            logger.info("Migrated: added scene_detector column to tasks")
 
 
 def _ensure_task_bypass_split_guard_column() -> None:
@@ -136,7 +138,7 @@ def _ensure_task_bypass_split_guard_column() -> None:
         if "bypass_split_guard" not in cols:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN bypass_split_guard BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
-            logging.info("Migrated: added bypass_split_guard column to tasks")
+            logger.info("Migrated: added bypass_split_guard column to tasks")
 
 
 def _ensure_task_bypass_scene_count_guard_column() -> None:
@@ -146,7 +148,7 @@ def _ensure_task_bypass_scene_count_guard_column() -> None:
         if "bypass_scene_count_guard" not in cols:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN bypass_scene_count_guard BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
-            logging.info("Migrated: added bypass_scene_count_guard column to tasks")
+            logger.info("Migrated: added bypass_scene_count_guard column to tasks")
 
 
 def _ensure_nvenc_overwrite_original_column() -> None:
@@ -156,7 +158,7 @@ def _ensure_nvenc_overwrite_original_column() -> None:
         if "nvenc_overwrite_original" not in cols:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN nvenc_overwrite_original BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
-            logging.info("Migrated: added nvenc_overwrite_original column to tasks")
+            logger.info("Migrated: added nvenc_overwrite_original column to tasks")
 
 
 def _ensure_scene_detector_settings_columns() -> None:
@@ -173,7 +175,7 @@ def _ensure_scene_detector_settings_columns() -> None:
         for col, definition in migrations:
             if col not in cols:
                 conn.execute(text(f"ALTER TABLE settings ADD COLUMN {col} {definition}"))
-                logging.info(f"Migrated: added {col} column to settings")
+                logger.info(f"Migrated: added {col} column to settings")
         conn.commit()
 
 
@@ -185,7 +187,7 @@ def _ensure_paused_at_column() -> None:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN paused_at DATETIME"))
             conn.commit()
-            logging.info("Migrated: added paused_at column to tasks")
+            logger.info("Migrated: added paused_at column to tasks")
 
 
 def _ensure_stage_elapsed_columns() -> None:
@@ -196,7 +198,7 @@ def _ensure_stage_elapsed_columns() -> None:
             if col not in existing:
                 conn.execute(text(f"ALTER TABLE tasks ADD COLUMN {col} INTEGER"))
         conn.commit()
-        logging.info("Migrated: added per-stage elapsed_seconds columns to tasks")
+        logger.info("Migrated: added per-stage elapsed_seconds columns to tasks")
 
 
 def _ensure_queue_disabled_column() -> None:
@@ -205,13 +207,13 @@ def _ensure_queue_disabled_column() -> None:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(files)")).fetchall()]
         if "queue_disabled" not in cols:
             conn.execute(text("ALTER TABLE files ADD COLUMN queue_disabled BOOLEAN NOT NULL DEFAULT 0"))
-            logging.info("Migrated: added queue_disabled column to files")
+            logger.info("Migrated: added queue_disabled column to files")
         if "split_disabled" not in cols:
             conn.execute(text("ALTER TABLE files ADD COLUMN split_disabled BOOLEAN NOT NULL DEFAULT 0"))
-            logging.info("Migrated: added split_disabled column to files")
+            logger.info("Migrated: added split_disabled column to files")
         if "subtitle_disabled" not in cols:
             conn.execute(text("ALTER TABLE files ADD COLUMN subtitle_disabled BOOLEAN NOT NULL DEFAULT 0"))
-            logging.info("Migrated: added subtitle_disabled column to files")
+            logger.info("Migrated: added subtitle_disabled column to files")
         conn.commit()
 
 
@@ -222,7 +224,7 @@ def _ensure_file_is_deleted_column() -> None:
         if "is_deleted" not in cols:
             conn.execute(text("ALTER TABLE files ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
-            logging.info("Migrated: added is_deleted column to files")
+            logger.info("Migrated: added is_deleted column to files")
 
 
 def _ensure_file_filter_indexes() -> None:
@@ -246,62 +248,6 @@ def _ensure_scene_cache_column() -> None:
             conn.commit()
 
 
-def _ensure_actress_work_file_state_table() -> None:
-    """Create persistent local-file state table for actress works if absent."""
-    with engine.connect() as conn:
-        conn.execute(
-            text(
-                """
-                CREATE TABLE IF NOT EXISTS actress_work_file_state (
-                    path TEXT PRIMARY KEY,
-                    status TEXT NOT NULL DEFAULT 'present',
-                    file_record_id TEXT,
-                    file_name TEXT NOT NULL,
-                    file_type TEXT,
-                    first_seen_at DATETIME NOT NULL,
-                    last_seen_at DATETIME NOT NULL,
-                    deleted_at DATETIME
-                )
-                """
-            )
-        )
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_actress_work_file_state_file_record_id ON actress_work_file_state (file_record_id)"))
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_actress_work_file_state_file_name ON actress_work_file_state (file_name)"))
-        conn.commit()
-
-
-def _ensure_deleted_files_table() -> None:
-    """Create persistent deleted-file ledger if absent."""
-    with engine.connect() as conn:
-        conn.execute(
-            text(
-                """
-                CREATE TABLE IF NOT EXISTS deleted_files (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    file_record_id TEXT,
-                    name TEXT NOT NULL,
-                    path TEXT NOT NULL,
-                    size INTEGER,
-                    file_type TEXT,
-                    format TEXT,
-                    sha256 TEXT,
-                    directory_id TEXT,
-                    deleted_at DATETIME NOT NULL,
-                    original_created_at DATETIME,
-                    original_modified_at DATETIME,
-                    reason TEXT NOT NULL DEFAULT 'unknown',
-                    source TEXT NOT NULL DEFAULT 'app'
-                )
-                """
-            )
-        )
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_deleted_files_file_record_id ON deleted_files (file_record_id)"))
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_deleted_files_path ON deleted_files (path)"))
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_deleted_files_directory_id ON deleted_files (directory_id)"))
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_deleted_files_deleted_at ON deleted_files (deleted_at)"))
-        conn.commit()
-
-
 def _ensure_queue_position_column() -> None:
     """Add queue_position column to tasks table if absent (migration)."""
     with engine.connect() as conn:
@@ -309,7 +255,7 @@ def _ensure_queue_position_column() -> None:
         if "queue_position" not in cols:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN queue_position INTEGER"))
             conn.commit()
-            logging.info("Migrated: added queue_position column to tasks")
+            logger.info("Migrated: added queue_position column to tasks")
 
 
 def _ensure_fill_missing_subtitles_column() -> None:
@@ -319,7 +265,7 @@ def _ensure_fill_missing_subtitles_column() -> None:
         if "fill_missing_subtitles" not in cols:
             conn.execute(text("ALTER TABLE directory_monitors ADD COLUMN fill_missing_subtitles BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
-            logging.info("Migrated: added fill_missing_subtitles column to directory_monitors")
+            logger.info("Migrated: added fill_missing_subtitles column to directory_monitors")
 
 
 def _ensure_directory_monitor_split_scope_column() -> None:
@@ -329,7 +275,7 @@ def _ensure_directory_monitor_split_scope_column() -> None:
         if "split_scope" not in cols:
             conn.execute(text("ALTER TABLE directory_monitors ADD COLUMN split_scope TEXT NOT NULL DEFAULT 'both'"))
             conn.commit()
-            logging.info("Migrated: added split_scope column to directory_monitors")
+            logger.info("Migrated: added split_scope column to directory_monitors")
 
 
 def _ensure_directory_monitor_task_types_column() -> None:
@@ -340,7 +286,7 @@ def _ensure_directory_monitor_task_types_column() -> None:
             conn.execute(text("ALTER TABLE directory_monitors ADD COLUMN task_types TEXT"))
             conn.execute(text("UPDATE directory_monitors SET task_types = '[\"' || task_type || '\"]' WHERE task_types IS NULL"))
             conn.commit()
-            logging.info("Migrated: added task_types column to directory_monitors")
+            logger.info("Migrated: added task_types column to directory_monitors")
 
 
 def _ensure_directory_monitor_nvenc_overwrite_original_column() -> None:
@@ -350,7 +296,7 @@ def _ensure_directory_monitor_nvenc_overwrite_original_column() -> None:
         if "nvenc_overwrite_original" not in cols:
             conn.execute(text("ALTER TABLE directory_monitors ADD COLUMN nvenc_overwrite_original BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
-            logging.info("Migrated: added nvenc_overwrite_original column to directory_monitors")
+            logger.info("Migrated: added nvenc_overwrite_original column to directory_monitors")
 
 
 def _ensure_directory_monitor_frame_pacing_scope_column() -> None:
@@ -360,7 +306,7 @@ def _ensure_directory_monitor_frame_pacing_scope_column() -> None:
         if "frame_pacing_scope" not in cols:
             conn.execute(text("ALTER TABLE directory_monitors ADD COLUMN frame_pacing_scope TEXT NOT NULL DEFAULT 'all'"))
             conn.commit()
-            logging.info("Migrated: added frame_pacing_scope column to directory_monitors")
+            logger.info("Migrated: added frame_pacing_scope column to directory_monitors")
 
 
 def _ensure_directory_monitor_frame_pacing_resolution_column() -> None:
@@ -370,7 +316,7 @@ def _ensure_directory_monitor_frame_pacing_resolution_column() -> None:
         if "frame_pacing_resolution" not in cols:
             conn.execute(text("ALTER TABLE directory_monitors ADD COLUMN frame_pacing_resolution TEXT NOT NULL DEFAULT 'all'"))
             conn.commit()
-            logging.info("Migrated: added frame_pacing_resolution column to directory_monitors")
+            logger.info("Migrated: added frame_pacing_resolution column to directory_monitors")
 
 
 def _ensure_directory_monitor_schedule_timezone_column() -> None:
@@ -380,7 +326,7 @@ def _ensure_directory_monitor_schedule_timezone_column() -> None:
         if "schedule_timezone" not in cols:
             conn.execute(text("ALTER TABLE directory_monitors ADD COLUMN schedule_timezone TEXT"))
             conn.commit()
-            logging.info("Migrated: added schedule_timezone column to directory_monitors")
+            logger.info("Migrated: added schedule_timezone column to directory_monitors")
 
 
 def _ensure_concurrency_columns() -> None:
@@ -389,25 +335,25 @@ def _ensure_concurrency_columns() -> None:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(settings)")).fetchall()]
         if "scene_detection_concurrency" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN scene_detection_concurrency INTEGER NOT NULL DEFAULT 1"))
-            logging.info("Migrated: added scene_detection_concurrency column to settings")
+            logger.info("Migrated: added scene_detection_concurrency column to settings")
         if "frame_pacing_analyzer_concurrency" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN frame_pacing_analyzer_concurrency INTEGER NOT NULL DEFAULT 4"))
-            logging.info("Migrated: added frame_pacing_analyzer_concurrency column to settings")
+            logger.info("Migrated: added frame_pacing_analyzer_concurrency column to settings")
         if "frame_pacing_analyzer_timeout_minutes" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN frame_pacing_analyzer_timeout_minutes INTEGER NOT NULL DEFAULT 30"))
-            logging.info("Migrated: added frame_pacing_analyzer_timeout_minutes column to settings")
+            logger.info("Migrated: added frame_pacing_analyzer_timeout_minutes column to settings")
         if "split_concurrency" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN split_concurrency INTEGER NOT NULL DEFAULT 3"))
-            logging.info("Migrated: added split_concurrency column to settings")
+            logger.info("Migrated: added split_concurrency column to settings")
         if "split_gpu_required" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN split_gpu_required BOOLEAN NOT NULL DEFAULT 0"))
-            logging.info("Migrated: added split_gpu_required column to settings")
+            logger.info("Migrated: added split_gpu_required column to settings")
         if "subtitle_concurrency" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN subtitle_concurrency INTEGER NOT NULL DEFAULT 2"))
-            logging.info("Migrated: added subtitle_concurrency column to settings")
+            logger.info("Migrated: added subtitle_concurrency column to settings")
         if "subtitle_gpu_required" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN subtitle_gpu_required BOOLEAN NOT NULL DEFAULT 0"))
-            logging.info("Migrated: added subtitle_gpu_required column to settings")
+            logger.info("Migrated: added subtitle_gpu_required column to settings")
         conn.commit()
 
 
@@ -417,7 +363,7 @@ def _ensure_split_min_video_duration_column() -> None:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(settings)")).fetchall()]
         if "split_min_video_duration_seconds" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN split_min_video_duration_seconds INTEGER NOT NULL DEFAULT 0"))
-            logging.info("Migrated: added split_min_video_duration_seconds column to settings")
+            logger.info("Migrated: added split_min_video_duration_seconds column to settings")
         conn.commit()
 
 
@@ -428,7 +374,7 @@ def _ensure_task_type_priority_column() -> None:
         if "task_type_priority" not in cols:
             conn.execute(text('ALTER TABLE settings ADD COLUMN task_type_priority TEXT DEFAULT \'["all","merge","subtitle","split","scene","analyze_frame_pacing","nvenc_frame_pacing","remux"]\''))
             conn.commit()
-            logging.info("Migrated: added task_type_priority column to settings")
+            logger.info("Migrated: added task_type_priority column to settings")
 
 
 def _ensure_auto_cleanup_on_scan_column() -> None:
@@ -438,7 +384,7 @@ def _ensure_auto_cleanup_on_scan_column() -> None:
         if "auto_cleanup_on_scan" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN auto_cleanup_on_scan BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
-            logging.info("Migrated: added auto_cleanup_on_scan column to settings")
+            logger.info("Migrated: added auto_cleanup_on_scan column to settings")
 
 
 def _ensure_scan_schedule_columns() -> None:
@@ -458,7 +404,7 @@ def _ensure_scan_schedule_columns() -> None:
         ]:
             if col not in cols:
                 conn.execute(text(f"ALTER TABLE settings ADD COLUMN {col} {ddl}"))
-                logging.info("Migrated: added %s column to settings", col)
+                logger.info("Migrated: added %s column to settings", col)
         conn.commit()
 
 
@@ -469,7 +415,7 @@ def _ensure_saved_file_filters_column() -> None:
         if "saved_file_filters" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN saved_file_filters TEXT"))
             conn.commit()
-            logging.info("Migrated: added saved_file_filters column to settings")
+            logger.info("Migrated: added saved_file_filters column to settings")
 
 
 def _ensure_show_actress_work_covers_column() -> None:
@@ -479,7 +425,7 @@ def _ensure_show_actress_work_covers_column() -> None:
         if "show_actress_work_covers" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN show_actress_work_covers BOOLEAN NOT NULL DEFAULT 0"))
             conn.commit()
-            logging.info("Migrated: added show_actress_work_covers column to settings")
+            logger.info("Migrated: added show_actress_work_covers column to settings")
 
 
 def _ensure_show_actress_work_titles_column() -> None:
@@ -489,7 +435,7 @@ def _ensure_show_actress_work_titles_column() -> None:
         if "show_actress_work_titles" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN show_actress_work_titles BOOLEAN NOT NULL DEFAULT 1"))
             conn.commit()
-            logging.info("Migrated: added show_actress_work_titles column to settings")
+            logger.info("Migrated: added show_actress_work_titles column to settings")
 
 
 def _ensure_external_video_targets_column() -> None:
@@ -499,7 +445,7 @@ def _ensure_external_video_targets_column() -> None:
         if "external_video_targets" not in cols:
             conn.execute(text('ALTER TABLE settings ADD COLUMN external_video_targets TEXT NOT NULL DEFAULT \'[{"label":"Google","url_template":"https://www.google.com/search?q={videoCode}"}]\''))
             conn.commit()
-            logging.info("Migrated: added external_video_targets column to settings")
+            logger.info("Migrated: added external_video_targets column to settings")
 
 
 def _ensure_scraper_templates_column() -> None:
@@ -509,7 +455,7 @@ def _ensure_scraper_templates_column() -> None:
         if "scraper_templates" not in cols:
             conn.execute(text('ALTER TABLE settings ADD COLUMN scraper_templates TEXT NOT NULL DEFAULT \'[{"label":"JavPlayer","url_template":"https://javplayer.org/model/{actress_name}"}]\''))
             conn.commit()
-            logging.info("Migrated: added scraper_templates column to settings")
+            logger.info("Migrated: added scraper_templates column to settings")
 
 
 def _ensure_actress_favorites_column() -> None:
@@ -519,7 +465,7 @@ def _ensure_actress_favorites_column() -> None:
         if "actress_favorites" not in cols:
             conn.execute(text("ALTER TABLE settings ADD COLUMN actress_favorites TEXT"))
             conn.commit()
-            logging.info("Migrated: added actress_favorites column to settings")
+            logger.info("Migrated: added actress_favorites column to settings")
 
 
 def _ensure_processing_hours_windows_column() -> None:
@@ -532,7 +478,7 @@ def _ensure_processing_hours_windows_column() -> None:
         if "processing_hours_windows" not in cols:
             conn.exec_driver_sql(f"ALTER TABLE settings ADD COLUMN processing_hours_windows TEXT NOT NULL DEFAULT '{default_windows}'")
             conn.commit()
-            logging.info("Migrated: added processing_hours_windows column to settings")
+            logger.info("Migrated: added processing_hours_windows column to settings")
 
 
 def _ensure_r18_auto_refresh_columns() -> None:
@@ -549,7 +495,7 @@ def _ensure_r18_auto_refresh_columns() -> None:
         ]:
             if col not in cols:
                 conn.execute(text(f"ALTER TABLE settings ADD COLUMN {col} {ddl}"))
-                logging.info(f"Migrated: added {col} column to settings")
+                logger.info(f"Migrated: added {col} column to settings")
         conn.commit()
 
 
@@ -569,52 +515,6 @@ def _ensure_qbittorrent_columns() -> None:
         conn.commit()
     finally:
         conn.close()
-
-
-def _ensure_torrent_tracking_table() -> None:
-    """Create torrent_tracking table if it doesn't exist (migration)."""
-    with engine.connect() as conn:
-        conn.execute(
-            text(
-                """
-            CREATE TABLE IF NOT EXISTS torrent_tracking (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                video_code TEXT NOT NULL,
-                torrent_hash TEXT UNIQUE,
-                torrent_name TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'downloading',
-                added_at DATETIME NOT NULL,
-                completed_at DATETIME
-            )
-            """
-            )
-        )
-        conn.commit()
-        logging.info("Migration: ensured torrent_tracking table exists")
-
-
-def _ensure_download_queue_table() -> None:
-    """Create download_queue table if it doesn't exist (migration)."""
-    with engine.connect() as conn:
-        conn.execute(
-            text(
-                """
-            CREATE TABLE IF NOT EXISTS download_queue (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                video_code TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                error TEXT,
-                added_at DATETIME NOT NULL,
-                processed_at DATETIME,
-                torrent_url TEXT,
-                save_path TEXT,
-                position INTEGER NOT NULL DEFAULT 0
-            )
-            """
-            )
-        )
-        conn.commit()
-        logging.info("Migration: ensured download_queue table exists")
 
 
 def _ensure_frame_pacing_analysis_runs_table() -> None:
@@ -643,7 +543,7 @@ def _ensure_frame_pacing_analysis_runs_table() -> None:
         if "progress_json" not in cols:
             conn.execute(text("ALTER TABLE frame_pacing_analysis_runs ADD COLUMN progress_json TEXT NOT NULL DEFAULT '{}'"))
         conn.commit()
-        logging.info("Migration: ensured frame_pacing_analysis_runs table exists")
+        logger.info("Migration: ensured frame_pacing_analysis_runs table exists")
 
 
 def _ensure_torrent_tracking_content_id_column() -> None:
@@ -653,7 +553,7 @@ def _ensure_torrent_tracking_content_id_column() -> None:
         if "content_id" not in cols:
             conn.execute(text("ALTER TABLE torrent_tracking ADD COLUMN content_id TEXT"))
             conn.commit()
-            logging.info("Migrated: added content_id column to torrent_tracking")
+            logger.info("Migrated: added content_id column to torrent_tracking")
 
 
 def _ensure_download_queue_content_id_column() -> None:
@@ -663,7 +563,7 @@ def _ensure_download_queue_content_id_column() -> None:
         if "content_id" not in cols:
             conn.execute(text("ALTER TABLE download_queue ADD COLUMN content_id TEXT"))
             conn.commit()
-            logging.info("Migrated: added content_id column to download_queue")
+            logger.info("Migrated: added content_id column to download_queue")
 
 
 def _ensure_download_queue_failed_torrent_urls_column() -> None:
@@ -673,7 +573,7 @@ def _ensure_download_queue_failed_torrent_urls_column() -> None:
         if "failed_torrent_urls" not in cols:
             conn.execute(text("ALTER TABLE download_queue ADD COLUMN failed_torrent_urls TEXT NOT NULL DEFAULT '[]'"))
             conn.commit()
-            logging.info("Migrated: added failed_torrent_urls column to download_queue")
+            logger.info("Migrated: added failed_torrent_urls column to download_queue")
 
 
 def _ensure_download_queue_save_path_column() -> None:
@@ -683,7 +583,7 @@ def _ensure_download_queue_save_path_column() -> None:
         if "save_path" not in cols:
             conn.execute(text("ALTER TABLE download_queue ADD COLUMN save_path TEXT"))
             conn.commit()
-            logging.info("Migrated: added save_path column to download_queue")
+            logger.info("Migrated: added save_path column to download_queue")
 
 
 def _ensure_actress_work_state_table() -> None:
@@ -704,7 +604,7 @@ def _ensure_actress_work_state_table() -> None:
             conn.execute(text("ALTER TABLE actress_work_state ADD COLUMN opened_sites TEXT NOT NULL DEFAULT '[]'"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_actress_work_state_content_id ON actress_work_state (content_id)"))
         conn.commit()
-        logging.info("Migration: ensured actress_work_state table exists")
+        logger.info("Migration: ensured actress_work_state table exists")
 
 
 def _ensure_actress_download_monitors_table() -> None:
@@ -738,9 +638,9 @@ def _ensure_actress_download_monitors_table() -> None:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(actress_download_monitors)")).fetchall()]
         if "save_path" not in cols:
             conn.execute(text("ALTER TABLE actress_download_monitors ADD COLUMN save_path TEXT"))
-            logging.info("Migrated: added save_path column to actress_download_monitors")
+            logger.info("Migrated: added save_path column to actress_download_monitors")
         conn.commit()
-        logging.info("Migration: ensured actress_download_monitors table exists")
+        logger.info("Migration: ensured actress_download_monitors table exists")
 
 
 def _ensure_scraper_tables() -> None:
@@ -801,23 +701,23 @@ def _ensure_scraper_tables() -> None:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(scraper_sources)")).fetchall()]
         if "urls" not in cols:
             conn.execute(text("ALTER TABLE scraper_sources ADD COLUMN urls TEXT"))
-            logging.info("Migrated: added urls column to scraper_sources")
+            logger.info("Migrated: added urls column to scraper_sources")
         if "url_actress_name_reversed" not in cols:
             conn.execute(text("ALTER TABLE scraper_sources ADD COLUMN url_actress_name_reversed TEXT"))
-            logging.info("Migrated: added url_actress_name_reversed column to scraper_sources")
+            logger.info("Migrated: added url_actress_name_reversed column to scraper_sources")
         if "schedule_timezone" not in cols:
             conn.execute(text("ALTER TABLE scraper_sources ADD COLUMN schedule_timezone TEXT"))
-            logging.info("Migrated: added schedule_timezone column to scraper_sources")
+            logger.info("Migrated: added schedule_timezone column to scraper_sources")
         if "last_pages_scraped" not in cols:
             conn.execute(text("ALTER TABLE scraper_sources ADD COLUMN last_pages_scraped INTEGER NOT NULL DEFAULT 0"))
-            logging.info("Migrated: added last_pages_scraped column to scraper_sources")
+            logger.info("Migrated: added last_pages_scraped column to scraper_sources")
         if "last_website_stats" not in cols:
             conn.execute(text("ALTER TABLE scraper_sources ADD COLUMN last_website_stats TEXT"))
-            logging.info("Migrated: added last_website_stats column to scraper_sources")
+            logger.info("Migrated: added last_website_stats column to scraper_sources")
         video_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(scraped_videos)")).fetchall()]
         if "source_url" not in video_cols:
             conn.execute(text("ALTER TABLE scraped_videos ADD COLUMN source_url TEXT"))
-            logging.info("Migrated: added source_url column to scraped_videos")
+            logger.info("Migrated: added source_url column to scraped_videos")
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_scraped_videos_source_url ON scraped_videos (source_url)"))
         conn.execute(
             text("""
@@ -833,15 +733,15 @@ def _ensure_scraper_tables() -> None:
         for name in ("uncensored", "censored", "subtitled"):
             if name not in video_cols:
                 conn.execute(text(f"ALTER TABLE scraped_videos ADD COLUMN {name} BOOLEAN"))
-                logging.info("Migrated: added %s column to scraped_videos", name)
+                logger.info("Migrated: added %s column to scraped_videos", name)
         if "opened" not in video_cols:
             conn.execute(text("ALTER TABLE scraped_videos ADD COLUMN opened BOOLEAN NOT NULL DEFAULT 0"))
-            logging.info("Migrated: added opened column to scraped_videos")
+            logger.info("Migrated: added opened column to scraped_videos")
         if "opened_at" not in video_cols:
             conn.execute(text("ALTER TABLE scraped_videos ADD COLUMN opened_at DATETIME"))
-            logging.info("Migrated: added opened_at column to scraped_videos")
+            logger.info("Migrated: added opened_at column to scraped_videos")
         conn.commit()
-        logging.info("Migration: ensured scraper tables exist")
+        logger.info("Migration: ensured scraper tables exist")
 
 
 def _ensure_bulk_download_settings_columns() -> None:
@@ -857,7 +757,7 @@ def _ensure_bulk_download_settings_columns() -> None:
         ]:
             if col not in cols:
                 conn.execute(text(f"ALTER TABLE settings ADD COLUMN {col} {ddl}"))
-                logging.info(f"Migrated: added {col} column to settings")
+                logger.info(f"Migrated: added {col} column to settings")
         conn.commit()
 
 
@@ -895,7 +795,7 @@ def _drop_ffmpeg_split_settings_columns() -> None:
         db.execute(text(f"INSERT INTO settings ({names_sql}) SELECT {names_sql} FROM settings_legacy"))
         db.execute(text("DROP TABLE settings_legacy"))
         db.commit()
-        logging.info("Migrated: dropped ffmpeg_cq and ffmpeg_preset columns from settings")
+        logger.info("Migrated: dropped ffmpeg_cq and ffmpeg_preset columns from settings")
     finally:
         db.close()
 
@@ -978,8 +878,6 @@ def init_db():
     _ensure_file_normalized_video_code_column()
     _ensure_scene_cache_column()
     _ensure_file_filter_indexes()
-    _ensure_actress_work_file_state_table()
-    _ensure_deleted_files_table()
     _ensure_fill_missing_subtitles_column()
     _ensure_directory_monitor_split_scope_column()
     _ensure_directory_monitor_task_types_column()
@@ -1002,8 +900,6 @@ def init_db():
     _ensure_processing_hours_windows_column()
     _ensure_r18_auto_refresh_columns()
     _ensure_qbittorrent_columns()
-    _ensure_torrent_tracking_table()
-    _ensure_download_queue_table()
     _ensure_frame_pacing_analysis_runs_table()
     _ensure_bulk_download_settings_columns()
     _ensure_torrent_tracking_content_id_column()
@@ -1030,7 +926,7 @@ def db_session():
     try:
         yield db
     except Exception as e:
-        logging.error(f"Database session error: {e}")
+        logger.error(f"Database session error: {e}")
         raise
     finally:
         db.close()

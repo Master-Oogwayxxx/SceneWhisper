@@ -2,6 +2,8 @@ import asyncio
 import logging
 from fastapi import WebSocket
 
+logger = logging.getLogger(__name__)
+
 
 class ConnectionManager:
     """Manages WebSocket connections and broadcasts messages to all connected clients."""
@@ -15,13 +17,13 @@ class ConnectionManager:
         await websocket.accept()
         async with self._lock:
             self._connections.add(websocket)
-        logging.info(f"WebSocket connected. Total connections: {len(self._connections)}")
+        logger.info(f"WebSocket connected. Total connections: {len(self._connections)}")
 
     async def disconnect(self, websocket: WebSocket) -> None:
         """Remove a disconnected WebSocket."""
         async with self._lock:
             self._connections.discard(websocket)
-        logging.info(f"WebSocket disconnected. Total connections: {len(self._connections)}")
+        logger.info(f"WebSocket disconnected. Total connections: {len(self._connections)}")
 
     async def cleanup_dead_connections(self) -> int:
         """Proactively check and remove dead connections. Returns count removed."""
@@ -41,7 +43,7 @@ class ConnectionManager:
                     pass
 
         if dead_count > 0:
-            logging.info(f"Cleaned up {dead_count} dead WebSocket connections. Total connections: {len(self._connections)}")
+            logger.info(f"Cleaned up {dead_count} dead WebSocket connections. Total connections: {len(self._connections)}")
 
         return dead_count
 
@@ -55,7 +57,7 @@ class ConnectionManager:
             try:
                 await asyncio.wait_for(connection.send_json(message), timeout=5.0)
             except (asyncio.TimeoutError, Exception) as e:
-                logging.warning(f"Failed to send message to WebSocket: {e}")
+                logger.warning(f"Failed to send message to WebSocket: {e}")
                 dead_connections.add(connection)
                 # Try to close the dead connection
                 try:

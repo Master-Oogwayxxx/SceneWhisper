@@ -27,6 +27,8 @@ from ..utils.qbit import delete_torrent
 from ..utils.qbit import get_torrent_progress
 from ..utils.qbit import send_to_qbit as _send_to_qbit
 
+logger = logging.getLogger(__name__)
+
 _IDLE_SLEEP = 30  # seconds to sleep when queue is empty
 _WINDOW_POLL = 60  # seconds to sleep when outside time window
 _ALL_CANDIDATES_FAILED = "All torrent candidates failed"
@@ -88,14 +90,14 @@ def _fetch_nyaa_candidates(video_code: str) -> list[NyaaCandidate]:
         resp = httpx.get(url, timeout=10, follow_redirects=True, headers=headers)
         resp.raise_for_status()
     except Exception as exc:
-        logging.warning("download_queue_worker: nyaa fetch failed for %s: %s", video_code, exc)
+        logger.warning("download_queue_worker: nyaa fetch failed for %s: %s", video_code, exc)
         return []
 
     ns = {"nyaa": "https://sukebei.nyaa.si/xmlns/nyaa"}
     try:
         root = ET.fromstring(resp.text)
     except ET.ParseError as exc:
-        logging.warning("download_queue_worker: nyaa parse error for %s: %s", video_code, exc)
+        logger.warning("download_queue_worker: nyaa parse error for %s: %s", video_code, exc)
         return []
 
     candidates: list[NyaaCandidate] = []
@@ -170,7 +172,7 @@ def _poll_processing_items() -> None:
                     update_hash(db, tracking.id, torrent_hash)
                 else:
                     if is_within_missing_torrent_grace_period(tracking):
-                        logging.info(
+                        logger.info(
                             "download_queue_worker: %s awaiting qbit hash resolution within grace period",
                             item.video_code,
                         )
@@ -178,14 +180,14 @@ def _poll_processing_items() -> None:
                     # No hash and not in qbit — check if tracking already recorded completion
                     if tracking.status == "completed":
                         mark_done(db, item.id, tracking.torrent_name)
-                        logging.info("download_queue_worker: %s not in qbit but tracking completed → done", item.video_code)
+                        logger.info("download_queue_worker: %s not in qbit but tracking completed → done", item.video_code)
                     else:
                         if item.torrent_url:
                             mark_failed_with_candidate(db, item.id, _MISSING_TORRENT_ERROR, item.torrent_url)
                         else:
                             mark_failed(db, item.id, _MISSING_TORRENT_ERROR)
                         update_tracking_status(db, tracking.id, "error")
-                        logging.warning(
+                        logger.warning(
                             "download_queue_worker: %s missing from qbit before completion → failed",
                             item.video_code,
                         )
@@ -196,31 +198,31 @@ def _poll_processing_items() -> None:
                 # Torrent removed from qbit (e.g. auto-removed after seeding) — check tracking
                 if tracking.status == "completed":
                     mark_done(db, item.id, tracking.torrent_name)
-                    logging.info("download_queue_worker: %s torrent gone from qbit, tracking completed → done", item.video_code)
+                    logger.info("download_queue_worker: %s torrent gone from qbit, tracking completed → done", item.video_code)
                 else:
                     if item.torrent_url:
                         mark_failed_with_candidate(db, item.id, _MISSING_TORRENT_ERROR, item.torrent_url)
                     else:
                         mark_failed(db, item.id, _MISSING_TORRENT_ERROR)
                     update_tracking_status(db, tracking.id, "error")
-                    logging.warning(
+                    logger.warning(
                         "download_queue_worker: %s torrent %s gone from qbit before completion → failed",
                         item.video_code,
                         torrent_hash,
                     )
                 continue
 
-            logging.debug("download_queue_worker: %s progress %.1f%%", item.video_code, progress * 100)
+            logger.debug("download_queue_worker: %s progress %.1f%%", item.video_code, progress * 100)
             if progress >= 1.0:
                 mark_done(db, item.id, tracking.torrent_name)
-                logging.info("download_queue_worker: %s download complete → done", item.video_code)
+                logger.info("download_queue_worker: %s download complete → done", item.video_code)
                 continue
 
             if _has_exceeded_download_time_limit(tracking, limit_minutes):
                 try:
                     delete_torrent(torrent_hash)
                 except RuntimeError as exc:
-                    logging.warning(
+                    logger.warning(
                         "download_queue_worker: failed deleting timed-out torrent %s for %s: %s",
                         torrent_hash,
                         item.video_code,
@@ -232,7 +234,7 @@ def _poll_processing_items() -> None:
                 else:
                     mark_failed(db, item.id, error)
                 update_tracking_status(db, tracking.id, "error")
-                logging.warning(
+                logger.warning(
                     "download_queue_worker: %s exceeded download time limit (%s min) → failed",
                     item.video_code,
                     limit_minutes,
@@ -255,7 +257,7 @@ def _process_one() -> None:
 
         candidates = _fetch_nyaa_candidates(video_code)
         if not candidates:
-            logging.info("download_queue_worker: no nyaa results for %s — skipping", video_code)
+            logger.info("download_queue_worker: no nyaa results for %s — skipping", video_code)
             mark_skipped(db, item.id)
             return
 
@@ -263,7 +265,7 @@ def _process_one() -> None:
         failed_urls = set(get_failed_torrent_urls(item))
         selected = next((candidate for candidate in candidates if candidate.torrent_url not in failed_urls), None)
         if selected is None:
-            logging.info("download_queue_worker: all torrent candidates failed for %s", video_code)
+            logger.info("download_queue_worker: all torrent candidates failed for %s", video_code)
             mark_failed(db, item.id, _ALL_CANDIDATES_FAILED)
             return
 
@@ -277,7 +279,7 @@ def _process_one() -> None:
             else:
                 _send_to_qbit(torrent_url, category, tags)
         except RuntimeError as exc:
-            logging.warning("download_queue_worker: qbit send failed for %s: %s", video_code, exc)
+            logger.warning("download_queue_worker: qbit send failed for %s: %s", video_code, exc)
             mark_failed_with_candidate(db, item.id, str(exc), torrent_url)
             return
 
@@ -292,9 +294,9 @@ def _process_one() -> None:
             from ..crud.torrent_tracking import update_hash
 
             update_hash(db, tracking.id, torrent_hash)
-            logging.info("download_queue_worker: sent %s → %s (hash %s)", video_code, torrent_name, torrent_hash)
+            logger.info("download_queue_worker: sent %s → %s (hash %s)", video_code, torrent_name, torrent_hash)
         else:
-            logging.warning("download_queue_worker: sent %s but could not resolve qbit hash — will retry in poller", video_code)
+            logger.warning("download_queue_worker: sent %s but could not resolve qbit hash — will retry in poller", video_code)
 
         # Item stays 'processing'; completion poller will mark it done at 100%
     finally:
@@ -335,11 +337,11 @@ async def download_queue_worker() -> None:
             await loop.run_in_executor(None, _process_one)
 
             sleep_time = max(1.0, base_delay + random.uniform(-jitter, jitter))
-            # logging.debug("download_queue_worker: sleeping %.1fs before next item", sleep_time)
+            # logger.debug("download_queue_worker: sleeping %.1fs before next item", sleep_time)
             await asyncio.sleep(sleep_time)
 
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logging.error("download_queue_worker error: %s", exc)
+            logger.error("download_queue_worker error: %s", exc)
             await asyncio.sleep(5)

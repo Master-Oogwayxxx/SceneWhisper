@@ -36,6 +36,8 @@ from ..schemas.db_helper import db_session
 from ..task_manager import TaskManager
 from ..utils import find_pyscenedetect_splits, generate_filename_id, is_ignored, is_pyscenedetect_split, utc_isoformat
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api")
 
 task_manager = TaskManager()
@@ -281,7 +283,7 @@ async def _add_task_video(
         raise
 
     except Exception as e:
-        logging.error(f"Error adding task: {e}")
+        logger.error(f"Error adding task: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to add task for {path}: {str(e)}")
 
 
@@ -318,7 +320,7 @@ async def add_task_videos(body: BulkAddVideoRequest, db: Session = Depends(db_se
         try:
             await task_manager._persist_queue_positions()
         except Exception:
-            logging.exception("Unable to persist queue positions after bulk task creation")
+            logger.exception("Unable to persist queue positions after bulk task creation")
 
     return {"results": results, "failures": failures}
 
@@ -525,7 +527,7 @@ async def create_merge_task(body: MergeTaskRequest, db: Session = Depends(db_ses
     except HTTPException:
         raise
     except Exception as e:
-        logging.error(f"Error creating merge task: {e}")
+        logger.error(f"Error creating merge task: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to create merge task: {str(e)}")
 
 
@@ -554,7 +556,7 @@ async def delete_tasks_by_status_route(
             for task_id in task_ids:
                 success = await task_manager.cancel_task(task_id)
                 if not success:
-                    logging.warning(f"Task {task_id} could not be cancelled (may have already completed)")
+                    logger.warning(f"Task {task_id} could not be cancelled (may have already completed)")
                 task_manager.tasks_db.pop(task_id, None)
             deleted_count = delete_tasks_by_ids(task_ids)
             return {"deleted": deleted_count}
@@ -571,5 +573,5 @@ async def delete_tasks_by_status_route(
                 task_manager.tasks_db.pop(task_id, None)
         return {"deleted": deleted_count}
     except Exception as e:
-        logging.error(f"Error clearing {status} tasks: {e}")
+        logger.error(f"Error clearing {status} tasks: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to clear {status} tasks")

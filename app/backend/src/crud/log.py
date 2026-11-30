@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from ..schemas.db_helper import close_db, get_db
 from ..schemas.log import LogRecord
 
+logger = logging.getLogger(__name__)
+
 
 def get_logs(
     level: Optional[str] = None,
@@ -27,7 +29,7 @@ def get_logs(
             q = q.filter(LogRecord.message.contains(search))
         return q.order_by(LogRecord.id.desc()).offset(skip).limit(limit).all()
     except Exception as e:
-        logging.error(f"Error fetching logs: {e}")
+        logger.error(f"Error fetching logs: {e}")
         raise
     finally:
         close_db(db)
@@ -50,7 +52,7 @@ def get_log_count(
             q = q.filter(LogRecord.message.contains(search))
         return q.count()
     except Exception as e:
-        logging.error(f"Error counting logs: {e}")
+        logger.error(f"Error counting logs: {e}")
         raise
     finally:
         close_db(db)

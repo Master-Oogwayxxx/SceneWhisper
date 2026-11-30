@@ -8,6 +8,8 @@ from ..utils import utc_isoformat
 from ..schemas.db_helper import close_db, get_db
 from ..schemas.directory_monitor import DirectoryMonitorRecord
 
+logger = logging.getLogger(__name__)
+
 
 def _parse_dt(value: Optional[str]) -> Optional[datetime]:
     if value is None:
@@ -15,7 +17,7 @@ def _parse_dt(value: Optional[str]) -> Optional[datetime]:
     try:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
-        logging.warning("Invalid datetime string for directory monitor: %s", value)
+        logger.warning("Invalid datetime string for directory monitor: %s", value)
         return None
 
 
@@ -34,7 +36,7 @@ def _deserialize_task_types(record: DirectoryMonitorRecord) -> list[TaskType]:
             if isinstance(values, list) and values:
                 return [TaskType(value) for value in values]
         except (TypeError, ValueError):
-            logging.warning("Invalid task_types for directory monitor %s: %s", record.id, record.task_types)
+            logger.warning("Invalid task_types for directory monitor %s: %s", record.id, record.task_types)
     return [record.task_type]
 
 
@@ -131,7 +133,7 @@ def get_directory_monitor(monitor_id: str) -> Optional[DirectoryMonitor]:
             return record_to_directory_monitor(record)
         return None
     except Exception as e:
-        logging.error("Error fetching directory monitor %s: %s", monitor_id, e)
+        logger.error("Error fetching directory monitor %s: %s", monitor_id, e)
         return None
     finally:
         close_db(db)
@@ -144,7 +146,7 @@ def get_all_directory_monitors() -> List[DirectoryMonitor]:
         records = db.query(DirectoryMonitorRecord).order_by(DirectoryMonitorRecord.created_at.desc()).all()
         return [record_to_directory_monitor(r) for r in records]
     except Exception as e:
-        logging.error("Error fetching directory monitors: %s", e)
+        logger.error("Error fetching directory monitors: %s", e)
         return []
     finally:
         close_db(db)
@@ -183,7 +185,7 @@ def update_directory_monitor(monitor: DirectoryMonitor) -> DirectoryMonitor:
         db.refresh(record)
         return record_to_directory_monitor(record)
     except Exception as e:
-        logging.error("Error updating directory monitor %s: %s", monitor.id, e)
+        logger.error("Error updating directory monitor %s: %s", monitor.id, e)
         return monitor
     finally:
         close_db(db)
@@ -200,7 +202,7 @@ def delete_directory_monitor(monitor_id: str) -> bool:
             return True
         return False
     except Exception as e:
-        logging.error("Error deleting directory monitor %s: %s", monitor_id, e)
+        logger.error("Error deleting directory monitor %s: %s", monitor_id, e)
         return False
     finally:
         close_db(db)

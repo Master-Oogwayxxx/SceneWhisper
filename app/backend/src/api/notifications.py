@@ -8,6 +8,8 @@ from ..crud.notification import delete_all_notifications, get_notifications, mar
 from ..models.notification import NotificationsResponse
 from ..ws_manager import ws_manager
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api")
 
 
@@ -54,5 +56,5 @@ async def websocket_notifications(websocket: WebSocket):
     except WebSocketDisconnect:
         await ws_manager.disconnect(websocket)
     except Exception as e:
-        logging.error(f"WebSocket error: {e}")
+        logger.error(f"WebSocket error: {e}")
         await ws_manager.disconnect(websocket)

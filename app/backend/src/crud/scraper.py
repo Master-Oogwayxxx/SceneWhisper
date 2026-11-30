@@ -15,6 +15,8 @@ from ..schemas.file import FileRecord
 from ..schemas.scraper import ScrapedVideoActressRecord, ScrapedVideoRecord, ScraperSourceRecord
 from ..utils import utc_isoformat
 
+logger = logging.getLogger(__name__)
+
 UNCENSORED_RE = re.compile(r"\b(?:uncensored|un(?:cen)?|uc)\b", re.IGNORECASE)
 REDUCED_MOSAIC_RE = re.compile(r"\b(?:reduced[\s._-]*mosaic|reduce[\s._-]*mosaic|r18|rm)\b", re.IGNORECASE)
 UNCENSORED_CODE_SUFFIX_RE = re.compile(r"(?:[-_\s](?:u|uc|uncensored|rm|r18))$", re.IGNORECASE)
@@ -27,7 +29,7 @@ def _parse_dt(value: Optional[str]) -> Optional[datetime]:
     try:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
     except ValueError:
-        logging.warning("Invalid datetime string for scraper: %s", value)
+        logger.warning("Invalid datetime string for scraper: %s", value)
         return None
 
 
@@ -100,7 +102,7 @@ def _ensure_scraped_videos_source_url_column(db) -> bool:
     db.execute(text("ALTER TABLE scraped_videos ADD COLUMN source_url TEXT"))
     db.execute(text("CREATE INDEX IF NOT EXISTS ix_scraped_videos_source_url ON scraped_videos (source_url)"))
     db.commit()
-    logging.info("Migrated: added source_url column to scraped_videos")
+    logger.info("Migrated: added source_url column to scraped_videos")
     return True
 
 
@@ -174,7 +176,7 @@ def _parse_urls(value: str | None, fallback_url: str | None = None) -> list[str]
                 if urls:
                     return urls
         except json.JSONDecodeError:
-            logging.warning("Invalid scraper urls JSON: %s", value)
+            logger.warning("Invalid scraper urls JSON: %s", value)
     return [fallback_url] if fallback_url else []
 
 
@@ -195,7 +197,7 @@ def _parse_url_actress_name_reversed(value: str | None, url_count: int) -> list[
                     normalized.extend([False] * (url_count - len(normalized)))
                 return normalized
         except json.JSONDecodeError:
-            logging.warning("Invalid scraper url_actress_name_reversed JSON: %s", value)
+            logger.warning("Invalid scraper url_actress_name_reversed JSON: %s", value)
     return [False] * url_count
 
 
@@ -218,7 +220,7 @@ def _load_website_stats(value: str | None) -> list[dict]:
         if isinstance(parsed, list):
             return [item for item in parsed if isinstance(item, dict)]
     except json.JSONDecodeError:
-        logging.warning("Invalid scraper website stats JSON: %s", value)
+        logger.warning("Invalid scraper website stats JSON: %s", value)
     return []
 
 

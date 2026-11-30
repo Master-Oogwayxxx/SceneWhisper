@@ -61,6 +61,8 @@ from src.workers.r18_auto_refresh_scheduler import r18_auto_refresh_scheduler
 from src.workers.scraper_scheduler import scraper_scheduler
 from src.workers.sha256_worker import sha256_worker
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -97,7 +99,7 @@ async def lifespan(app: FastAPI):
                     task_record = db.query(TaskRecord).filter(TaskRecord.id == task.id).first()
 
                     if task_record and task_record.paused_at is not None:
-                        logging.info(f"Skipping paused task {task.id} during startup recovery")
+                        logger.info(f"Skipping paused task {task.id} during startup recovery")
 
                         continue
 
@@ -108,7 +110,7 @@ async def lifespan(app: FastAPI):
 
                         update_task(task)
 
-                        logging.info(f"Recovered task {task.id}: reset from processing to queued")
+                        logger.info(f"Recovered task {task.id}: reset from processing to queued")
 
                     task_manager.tasks_db[task.id] = task
 
@@ -131,7 +133,7 @@ async def lifespan(app: FastAPI):
         try:
             await task_manager._persist_queue_positions()
         except Exception:
-            logging.exception("Unable to persist recovered queue positions during startup")
+            logger.exception("Unable to persist recovered queue positions during startup")
 
     task_processors = [asyncio.create_task(task_manager.task_processor()) for _ in range(3)]
     sha256_task = asyncio.create_task(sha256_worker())
@@ -147,7 +149,7 @@ async def lifespan(app: FastAPI):
         yield  # The app is now "live" and handling requests
 
     finally:
-        logging.info("Shutting down... cleaning up resources.")
+        logger.info("Shutting down... cleaning up resources.")
 
         await task_manager.shutdown()
 

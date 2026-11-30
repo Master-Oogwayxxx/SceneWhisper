@@ -15,6 +15,8 @@ from ..utils import generate_filename_id
 from ..utils import extract_normalized_video_code
 from ..schemas.scene import SceneRecord
 
+logger = logging.getLogger(__name__)
+
 
 class File:
     def __init__(self, db: Session):
@@ -255,7 +257,7 @@ class File:
             self.db.delete(record)
             self.db.commit()
             return True
-        logging.warning("File record not found for deletion: %s", file_id)
+        logger.warning("File record not found for deletion: %s", file_id)
         return False
 
     def delete_by_path(self, path: str) -> bool:

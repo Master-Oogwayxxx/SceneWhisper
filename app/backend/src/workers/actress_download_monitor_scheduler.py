@@ -20,6 +20,8 @@ from ..schemas.r18_db import r18_db_ready
 from ..utils import calculate_next_run
 from ..api.r18 import _merge_content_id_filters, _resolve_badge_filter, _resolve_file_exists_filter
 
+logger = logging.getLogger(__name__)
+
 _POLL_INTERVAL = 60
 _PAGE_LIMIT = 200
 
@@ -128,7 +130,7 @@ async def run_due_actress_download_monitors() -> int:
                     run_actress_download_monitor(db, monitor)
                     ran += 1
                 except Exception as exc:
-                    logging.error("Actress download monitor %s failed: %s", monitor.id, exc, exc_info=True)
+                    logger.error("Actress download monitor %s failed: %s", monitor.id, exc, exc_info=True)
                     next_run = calculate_next_run(monitor.schedule.model_dump())
                     update_actress_download_monitor_run(
                         db,
@@ -153,5 +155,5 @@ async def actress_download_monitor_scheduler() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logging.error("actress_download_monitor_scheduler error: %s", exc, exc_info=True)
+            logger.error("actress_download_monitor_scheduler error: %s", exc, exc_info=True)
             await asyncio.sleep(_POLL_INTERVAL)

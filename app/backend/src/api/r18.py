@@ -45,6 +45,8 @@ from ..utils.qbit import delete_torrent as _delete_torrent
 from ..utils.qbit import find_torrent_hash_by_name as _find_torrent_hash
 from ..utils.qbit import send_to_qbit as _send_to_qbit
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/r18", tags=["r18"])
 
 LATEST_DUMP_URL = "https://r18.dev/dumps/latest"
@@ -257,7 +259,7 @@ def _fetch_actress_magnets_for_queries(queries: list[str], db: Session) -> list[
                 resp.raise_for_status()
                 root = ET.fromstring(resp.text)
             except Exception as exc:
-                logging.warning("Actress magnet export fetch failed for %s page %s: %s", query, page, exc)
+                logger.warning("Actress magnet export fetch failed for %s page %s: %s", query, page, exc)
                 break
 
             ns = {"nyaa": "https://sukebei.nyaa.si/xmlns/nyaa"}
@@ -424,12 +426,12 @@ def _resolve_magnet_url_from_torrent(torrent_url: str, title: str | None = None)
         resp = httpx.get(torrent_url, timeout=10, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
         resp.raise_for_status()
     except Exception as exc:
-        logging.warning("Nyaa torrent fetch failed for %s: %s", torrent_url, exc)
+        logger.warning("Nyaa torrent fetch failed for %s: %s", torrent_url, exc)
         return None
 
     info_hash = _parse_bencoded_info_hash(resp.content)
     if not info_hash:
-        logging.warning("Nyaa torrent did not yield an info hash for %s", torrent_url)
+        logger.warning("Nyaa torrent did not yield an info hash for %s", torrent_url)
         return None
     return _build_magnet_from_hash(info_hash, title)
 
@@ -1134,7 +1136,7 @@ async def list_actress_works(
     }
     items = _mark_existing_files(items, db, requested_resolutions or None)
     enrichment_seconds = time.perf_counter() - enrichment_started
-    logging.info(
+    logger.info(
         "Actress works loaded actress_id=%s skip=%s limit=%s total=%s filters=%.3fs torrent=%.3fs query=%.3fs enrichment=%.3fs request=%.3fs",
         actress_id, skip, limit, total, filter_seconds, torrent_seconds, query_seconds,
         enrichment_seconds, time.perf_counter() - request_started,
@@ -1210,12 +1212,12 @@ async def import_dump(file: UploadFile = File(...)):
     except RuntimeError as exc:
         if "already in progress" in str(exc):
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        logging.exception("R18 import failed")
+        logger.exception("R18 import failed")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        logging.exception("R18 import failed")
+        logger.exception("R18 import failed")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
@@ -1237,7 +1239,7 @@ async def translate_text(text: str = Query(..., max_length=500)):
     try:
         result = await loop.run_in_executor(None, _translate)
     except Exception as exc:
-        logging.warning("Translation failed: %s", exc)
+        logger.warning("Translation failed: %s", exc)
         raise HTTPException(status_code=502, detail="Translation service unavailable") from exc
 
     _translation_cache[text] = result
@@ -1256,12 +1258,12 @@ async def import_from_url(body: ImportFromUrlBody | None = None):
     except RuntimeError as exc:
         if "already in progress" in str(exc):
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        logging.exception("R18 import-from-url failed")
+        logger.exception("R18 import-from-url failed")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
     except Exception as exc:
-        logging.exception("R18 import-from-url failed")
+        logger.exception("R18 import-from-url failed")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
@@ -1284,14 +1286,14 @@ async def search_nyaa(formatted_id: str, content_id: str | None = Query(None), d
             resp = httpx.get(url, timeout=10, follow_redirects=True, headers=headers)
             resp.raise_for_status()
         except Exception as exc:
-            logging.warning("Nyaa RSS fetch failed for %s: %s", formatted_id, exc)
+            logger.warning("Nyaa RSS fetch failed for %s: %s", formatted_id, exc)
             return []
 
         ns = {"nyaa": "https://sukebei.nyaa.si/xmlns/nyaa"}
         try:
             root = ET.fromstring(resp.text)
         except ET.ParseError as exc:
-            logging.warning("Nyaa RSS parse error for %s: %s", formatted_id, exc)
+            logger.warning("Nyaa RSS parse error for %s: %s", formatted_id, exc)
             return []
 
         results: list[NyaaResult] = []
@@ -1352,7 +1354,7 @@ async def send_to_qbittorrent(body: DownloadRequest):
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
-        logging.exception("qBittorrent send failed")
+        logger.exception("qBittorrent send failed")
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     def _record_tracking(db: Session) -> None:
@@ -1403,7 +1405,7 @@ async def get_downloads():
             qbit_torrents = await loop.run_in_executor(None, lambda: _fetch_qbit_torrents(qbit_url, username, password))
             qbit_reachable = True
         except Exception:
-            logging.warning("Could not reach qBittorrent; returning cached tracking status")
+            logger.warning("Could not reach qBittorrent; returning cached tracking status")
             qbit_reachable = False
 
         # Build a hash→torrent and name→torrent index from qBit
@@ -1603,7 +1605,7 @@ async def delete_download_queue_item(item_id: int):
                     try:
                         await loop.run_in_executor(None, lambda: _delete_torrent(torrent_hash))
                     except Exception as exc:
-                        logging.warning(
+                        logger.warning(
                             "delete_download_queue_item: qbit delete failed for %s: %s",
                             record.video_code,
                             exc,
@@ -1638,7 +1640,7 @@ async def cancel_download(content_id: str):
             try:
                 await loop.run_in_executor(None, lambda: _delete_torrent(torrent_hash))
             except Exception as exc:
-                logging.warning("cancel_download: qbit delete failed for %s: %s", content_id, exc)
+                logger.warning("cancel_download: qbit delete failed for %s: %s", content_id, exc)
 
         delete_tracking_by_content_id(db, content_id)
         return {"ok": True}

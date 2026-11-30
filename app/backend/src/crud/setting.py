@@ -5,6 +5,8 @@ from typing import Any
 from ..schemas.db_helper import close_db, get_db
 from ..schemas.setting import SettingRecord
 
+logger = logging.getLogger(__name__)
+
 
 def get_settings() -> SettingRecord:
     """Return the single settings row, creating it with defaults if absent."""
@@ -18,7 +20,7 @@ def get_settings() -> SettingRecord:
             db.refresh(row)
         return row
     except Exception as e:
-        logging.error("get_settings failed: %s", e)
+        logger.error("get_settings failed: %s", e)
         raise
     finally:
         close_db(db)
@@ -41,7 +43,7 @@ def patch_settings(updates: dict[str, Any]) -> SettingRecord:
         db.refresh(row)
         return row
     except Exception as e:
-        logging.error("patch_settings failed: %s", e)
+        logger.error("patch_settings failed: %s", e)
         raise
     finally:
         close_db(db)

@@ -7,6 +7,8 @@ from ..utils import utc_isoformat
 from ..schemas.db_helper import close_db, get_db
 from ..schemas.notification import NotificationRecord
 
+logger = logging.getLogger(__name__)
+
 
 def create_notification(
     type: NotificationType,
@@ -34,7 +36,7 @@ def create_notification(
         return record_to_notification(record)
     except Exception as e:
         db.rollback()
-        logging.error(f"Error creating notification: {e}")
+        logger.error(f"Error creating notification: {e}")
         raise
     finally:
         close_db(db)
@@ -79,7 +81,7 @@ def get_notifications(page: int = 1, limit: int = 50) -> NotificationsResponse:
             limit=limit,
         )
     except Exception as e:
-        logging.error(f"Error fetching notifications: {e}")
+        logger.error(f"Error fetching notifications: {e}")
         raise
     finally:
         close_db(db)
@@ -97,7 +99,7 @@ def mark_notification_read(notification_id: str) -> bool:
         return True
     except Exception as e:
         db.rollback()
-        logging.error(f"Error marking notification as read: {e}")
+        logger.error(f"Error marking notification as read: {e}")
         raise
     finally:
         close_db(db)
@@ -113,7 +115,7 @@ def mark_all_notifications_read() -> int:
         return count
     except Exception as e:
         db.rollback()
-        logging.error(f"Error marking all notifications as read: {e}")
+        logger.error(f"Error marking all notifications as read: {e}")
         raise
     finally:
         close_db(db)
@@ -129,7 +131,7 @@ def delete_all_notifications() -> int:
         return count
     except Exception as e:
         db.rollback()
-        logging.error(f"Error deleting all notifications: {e}")
+        logger.error(f"Error deleting all notifications: {e}")
         raise
     finally:
         close_db(db)
@@ -144,11 +146,11 @@ def cleanup_old_notifications(days: int = 30) -> int:
         db.query(NotificationRecord).filter(NotificationRecord.created_at < cutoff).delete()
         db.commit()
         if count > 0:
-            logging.info(f"Cleaned up {count} notifications older than {days} days")
+            logger.info(f"Cleaned up {count} notifications older than {days} days")
         return count
     except Exception as e:
         db.rollback()
-        logging.error(f"Error cleaning up old notifications: {e}")
+        logger.error(f"Error cleaning up old notifications: {e}")
         raise
     finally:
         close_db(db)

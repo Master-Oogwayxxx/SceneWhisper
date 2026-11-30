@@ -29,6 +29,8 @@ from .schemas.file import FileRecord
 from .schemas.task import TaskRecord
 from .utils import _elapsed_seconds_since_start, _in_hour_window, _local_timezone, _seconds_until, _stage_elapsed_seconds, extract_normalized_video_code, get_scenes, utc_isoformat
 
+logger = logging.getLogger(__name__)
+
 _PROCESSING_DAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _NO_SCENES_ERROR = "Scene detection returned no scenes"
 _SOURCE_FILE_NOT_FOUND_ERRORS = {
@@ -61,7 +63,7 @@ def _processing_window_for_day(settings, day_index: int) -> tuple[int, int]:
             day_window = windows.get(_PROCESSING_DAY_KEYS[day_index], {})
             return int(day_window.get("start", settings.processing_hours_start)), int(day_window.get("end", settings.processing_hours_end))
         except (TypeError, ValueError, AttributeError, json.JSONDecodeError):
-            logging.warning("Invalid processing_hours_windows setting; falling back to global processing hours.")
+            logger.warning("Invalid processing_hours_windows setting; falling back to global processing hours.")
     return settings.processing_hours_start, settings.processing_hours_end
 
 
@@ -224,7 +226,7 @@ class TaskManager:
             status=TaskStatus.QUEUED,
             createdAt=datetime.now(timezone.utc).isoformat(),
         )
-        logging.info(f"[TaskManager] Queuing SUBTITLE task {subtitle_task.id} for merged file {merged_file.name}")
+        logger.info(f"[TaskManager] Queuing SUBTITLE task {subtitle_task.id} for merged file {merged_file.name}")
         await self.add_task(subtitle_task)
 
     def get_task(self, task_id: str) -> Task | None:
@@ -358,11 +360,11 @@ class TaskManager:
                 if processing_task and not processing_task.done():
                     processing_task.cancel()
 
-            logging.info(f"Task {task_id} paused successfully")
+            logger.info(f"Task {task_id} paused successfully")
             return True
 
         except Exception as e:
-            logging.error(f"Failed to pause task {task_id}: {e}")
+            logger.error(f"Failed to pause task {task_id}: {e}")
             return False
 
     async def unpause_task(self, task_id: str) -> bool:
@@ -393,11 +395,11 @@ class TaskManager:
 
             # Re-add task to queue for processing
             await self._enqueue_with_priority(task_id)
-            logging.info(f"Task {task_id} unpaused and re-queued successfully")
+            logger.info(f"Task {task_id} unpaused and re-queued successfully")
             return True
 
         except Exception as e:
-            logging.error(f"Failed to unpause task {task_id}: {e}")
+            logger.error(f"Failed to unpause task {task_id}: {e}")
             return False
 
     async def pause_all(self) -> None:
@@ -425,9 +427,9 @@ class TaskManager:
                 "All Tasks Paused",
                 f"Paused {len(self._globally_paused_task_ids)} active tasks",
             )
-            logging.info(f"[pause_all] Paused {len(self._globally_paused_task_ids)} tasks globally")
+            logger.info(f"[pause_all] Paused {len(self._globally_paused_task_ids)} tasks globally")
         except Exception as e:
-            logging.error(f"[pause_all] Error pausing all tasks: {e}")
+            logger.error(f"[pause_all] Error pausing all tasks: {e}")
 
     async def unpause_all(self) -> None:
         """
@@ -460,9 +462,9 @@ class TaskManager:
                 "All Tasks Resumed",
                 f"Resumed {unpaused_count} tasks",
             )
-            logging.info(f"[unpause_all] Resumed {unpaused_count} tasks globally")
+            logger.info(f"[unpause_all] Resumed {unpaused_count} tasks globally")
         except Exception as e:
-            logging.error(f"[unpause_all] Error unpausing all tasks: {e}")
+            logger.error(f"[unpause_all] Error unpausing all tasks: {e}")
 
     async def reorder_queue(self, task_ids: list[str], position: str) -> None:
         """Move specified queued task IDs to the top or bottom of the in-memory queue."""
@@ -496,9 +498,9 @@ class TaskManager:
             _loop = asyncio.get_running_loop()
             await _loop.run_in_executor(_TASK_DB_EXECUTOR, bulk_update_queue_positions, ordered_ids)
 
-            logging.info(f"[reorder_queue] Moved {len(targets)} tasks to {position}")
+            logger.info(f"[reorder_queue] Moved {len(targets)} tasks to {position}")
         except Exception as e:
-            logging.error(f"Error reordering queue: {e}")
+            logger.error(f"Error reordering queue: {e}")
 
     async def reorder_queue_custom(self, task_ids: list[str]) -> None:
         """Set queue_position for tasks in exact order given."""
@@ -508,7 +510,7 @@ class TaskManager:
     async def shutdown(self) -> None:
         """Gracefully shutdown TaskManager by awaiting all pending notifications."""
         if self._pending_notifications:
-            logging.info(f"Waiting for {len(self._pending_notifications)} pending notifications...")
+            logger.info(f"Waiting for {len(self._pending_notifications)} pending notifications...")
             await asyncio.gather(*self._pending_notifications, return_exceptions=True)
             self._pending_notifications.clear()
 
@@ -540,9 +542,9 @@ class TaskManager:
             for entry in entries_to_readd:
                 await self.task_queue.put(entry)
 
-            logging.info(f"Cleared {cleared_count} queued tasks from TaskManager queue")
+            logger.info(f"Cleared {cleared_count} queued tasks from TaskManager queue")
         except Exception as e:
-            logging.error(f"Error clearing queue: {e}")
+            logger.error(f"Error clearing queue: {e}")
 
     def get_stats(self) -> dict:
         """Get processing statistics"""
@@ -559,9 +561,9 @@ class TaskManager:
         async def _unlink(p: Path) -> None:
             try:
                 await loop.run_in_executor(None, lambda: p.unlink(missing_ok=True))
-                logging.info(f"[Task {task_id}] Deleted partial file: {p}")
+                logger.info(f"[Task {task_id}] Deleted partial file: {p}")
             except Exception as e:
-                logging.warning(f"[Task {task_id}] Could not delete partial file {p}: {e}")
+                logger.warning(f"[Task {task_id}] Could not delete partial file {p}: {e}")
 
         await asyncio.gather(*[_unlink(p) for p in created_files])
 
@@ -600,7 +602,7 @@ class TaskManager:
                 segment_filename = f"{video_name}-{i + 1:03}.mp4"
                 segment_path = parent_dir / segment_filename
 
-                logging.info(f"Checking for split segment: {segment_path.exists()} at {segment_path}")
+                logger.info(f"Checking for split segment: {segment_path.exists()} at {segment_path}")
                 if segment_path.exists():
                     # Create file metadata for this segment
                     db = get_db()
@@ -615,7 +617,7 @@ class TaskManager:
                         # Format as HH:MM:SS
                         duration_formatted = f"{int(duration_seconds // 3600):02}:{int((duration_seconds % 3600) // 60):02}:{int(duration_seconds % 60):02}"
 
-                        logging.info(f"Tracking new split file: {segment_path} with duration {duration_formatted}")
+                        logger.info(f"Tracking new split file: {segment_path} with duration {duration_formatted}")
 
                         file_metadata = file_crud.get_or_create_file_metadata(
                             name=segment_filename,
@@ -633,7 +635,7 @@ class TaskManager:
                         close_db(db)
 
         except Exception as e:
-            logging.error(f"Error tracking split files for task {task.id}: {e}")
+            logger.error(f"Error tracking split files for task {task.id}: {e}")
             # Continue with task completion despite errors in file tracking
 
     def _track_new_subtitle_files(self, task: Task):
@@ -674,7 +676,7 @@ class TaskManager:
                         close_db(db)
 
         except Exception as e:
-            logging.error(f"Error tracking subtitle files for task {task.id}: {e}")
+            logger.error(f"Error tracking subtitle files for task {task.id}: {e}")
             # Continue with task completion despite errors in file tracking
 
     def _track_nvenc_output_file(self, task: Task, output_path: str, overwrite_original: bool) -> None:
@@ -684,7 +686,7 @@ class TaskManager:
 
             output_file = Path(output_path)
             if not output_file.exists():
-                logging.warning(f"NVENC output missing when tracking task {task.id}: {output_path}")
+                logger.warning(f"NVENC output missing when tracking task {task.id}: {output_path}")
                 return
 
             metadata = get_video_metadata(output_path)
@@ -710,14 +712,14 @@ class TaskManager:
                 if not overwrite_original and task.file:
                     file_crud.set_parent_for_file(synced_record.id, task.file.id)
 
-                logging.info(
+                logger.info(
                     f"[Task {task.id}] Registered NVENC output: {output_path} "
                     f"(overwrite_original={overwrite_original}, duration={metadata.get('duration')}, codec={metadata.get('codec')})"
                 )
             finally:
                 close_db(db)
         except Exception as e:
-            logging.error(f"Error tracking NVENC output for task {task.id}: {e}")
+            logger.error(f"Error tracking NVENC output for task {task.id}: {e}")
             # Continue with task completion despite errors in file tracking
 
     def _track_remux_output_file(self, task: Task, output_path: str) -> None:
@@ -727,7 +729,7 @@ class TaskManager:
 
             output_file = Path(output_path)
             if not output_file.exists():
-                logging.warning(f"Remux output missing when tracking task {task.id}: {output_path}")
+                logger.warning(f"Remux output missing when tracking task {task.id}: {output_path}")
                 return
 
             metadata = get_video_metadata(output_path)
@@ -758,11 +760,11 @@ class TaskManager:
                     task.file.codec = synced_record.codec
                     task.file.bitrate = synced_record.bitrate
 
-                logging.info(f"[Task {task.id}] Refreshed remuxed file metadata: {output_path}")
+                logger.info(f"[Task {task.id}] Refreshed remuxed file metadata: {output_path}")
             finally:
                 close_db(db)
         except Exception as e:
-            logging.error(f"Error tracking remux output for task {task.id}: {e}")
+            logger.error(f"Error tracking remux output for task {task.id}: {e}")
 
     def _get_directory_id_for_path(self, path: str) -> str:
         """Get directory ID for a given path"""
@@ -776,7 +778,7 @@ class TaskManager:
             finally:
                 close_db(db)
         except Exception as e:
-            logging.error(f"Error getting directory ID for path {path}: {e}")
+            logger.error(f"Error getting directory ID for path {path}: {e}")
             return "unknown_directory"
 
     async def update_task_progress(self, task_id: str, progress: float, stage: ProcessingStage):
@@ -895,7 +897,7 @@ class TaskManager:
                     else:
                         self._progress_snapshots[task_id] = (stall_key, now)
             except Exception as e:
-                logging.error("[watchdog] error: %s", e, exc_info=True)
+                logger.error("[watchdog] error: %s", e, exc_info=True)
 
     def _rank_for_task(self, task_id: str, priority_order: list[str]) -> int:
         """Return the queue priority rank for a task (lower = processed first)."""
@@ -917,7 +919,7 @@ class TaskManager:
             if not isinstance(priority_order, list) or not all(isinstance(item, str) for item in priority_order):
                 raise ValueError("task_type_priority must be a JSON list of strings")
         except (TypeError, ValueError, json.JSONDecodeError):
-            logging.warning("Invalid task_type_priority setting; using the default task order")
+            logger.warning("Invalid task_type_priority setting; using the default task order")
             priority_order = list(_DEFAULT_PRIORITY_ORDER)
         rank = self._rank_for_task(task_id, priority_order)
         await self.task_queue.put((rank, time.monotonic(), task_id))
@@ -925,7 +927,7 @@ class TaskManager:
             try:
                 await self._persist_queue_positions()
             except Exception:
-                logging.exception("Unable to persist queue positions while enqueuing task %s", task_id)
+                logger.exception("Unable to persist queue positions while enqueuing task %s", task_id)
 
     async def _persist_queue_positions(self) -> None:
         """Persist the current priority-queue order for the queued-task display."""
@@ -945,7 +947,7 @@ class TaskManager:
         for _, t, task_id in entries:
             rank = self._rank_for_task(task_id, priority_order)
             await self.task_queue.put((rank, t, task_id))
-        logging.info(f"[rerank_queue] Re-ranked {len(entries)} queued tasks")
+        logger.info(f"[rerank_queue] Re-ranked {len(entries)} queued tasks")
 
     async def _emit_duplicate_task_notification(self, existing_task: Task) -> None:
         """Notify the user when a new task request matches an already-active task."""
@@ -1005,10 +1007,10 @@ class TaskManager:
             was newly queued. When False, ``existing_task`` is the active
             duplicate, or None when the request was rejected before persistence.
         """
-        logging.info(f"[add_task] Adding task {task.id} to queue (type={task.type})")
+        logger.info(f"[add_task] Adding task {task.id} to queue (type={task.type})")
 
         if task.file and task.file.size <= 0:
-            logging.info(
+            logger.info(
                 f"[add_task] Skipping task {task.id} for empty file {task.file.name} (size={task.file.size})"
             )
             await self._emit_empty_file_notification(task)
@@ -1022,7 +1024,7 @@ class TaskManager:
         # produce a task that has no DB record — all update_task calls silently
         # no-op — leaving the real DB task stuck as QUEUED forever.
         if saved_task and saved_task.id != task.id:
-            logging.info(
+            logger.info(
                 f"[add_task] Duplicate detected for {task.file.name if task.file else 'merge task'}: existing task {saved_task.id} already active (status={saved_task.status}), skipping re-queue"
             )
             await self._emit_duplicate_task_notification(saved_task)
@@ -1036,13 +1038,13 @@ class TaskManager:
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(_TASK_DB_EXECUTOR, update_task, task)
             self._globally_paused_task_ids.add(task.id)
-            logging.info(f"[add_task] Globally paused — task {task.id} added as PAUSED")
+            logger.info(f"[add_task] Globally paused — task {task.id} added as PAUSED")
         else:
             await self._enqueue_with_priority(
                 task.id,
                 persist_positions=persist_queue_positions,
             )
-            logging.info(f"[add_task] Task {task.id} queued. Queue size: {self.task_queue.qsize()}")
+            logger.info(f"[add_task] Task {task.id} queued. Queue size: {self.task_queue.qsize()}")
 
         file_name = task.file.name if task.file else "merge task"
         file_id = task.file.id if task.file else None
@@ -1061,42 +1063,42 @@ class TaskManager:
         while True:
             task_id: str | None = None
             try:
-                logging.info(f"[task_processor] Waiting for next task... Queue size: {self.task_queue.qsize()}")
+                logger.info(f"[task_processor] Waiting for next task... Queue size: {self.task_queue.qsize()}")
                 _entry = await self.task_queue.get()
                 task_id = _entry[2]
-                logging.info(f"[task_processor] Dequeued task: {task_id}, Queue size after: {self.task_queue.qsize()}")
+                logger.info(f"[task_processor] Dequeued task: {task_id}, Queue size after: {self.task_queue.qsize()}")
 
                 # Load task from DB if not in memory
                 if task_id not in self.tasks_db:
-                    logging.info(f"[task_processor] Task {task_id} not in memory, loading from DB")
+                    logger.info(f"[task_processor] Task {task_id} not in memory, loading from DB")
                     db_task = await loop.run_in_executor(_TASK_DB_EXECUTOR, get_task, task_id)
                     if db_task:
                         self.tasks_db[task_id] = db_task
-                        logging.info(f"[task_processor] Loaded task {task_id} from DB, status={db_task.status}")
+                        logger.info(f"[task_processor] Loaded task {task_id} from DB, status={db_task.status}")
                     else:
-                        logging.warning(f"[task_processor] Task {task_id} not found in DB, skipping")
+                        logger.warning(f"[task_processor] Task {task_id} not found in DB, skipping")
                         self.task_queue.task_done()
                         continue
                 else:
-                    logging.info(f"[task_processor] Task {task_id} in memory, status={self.tasks_db[task_id].status}")
+                    logger.info(f"[task_processor] Task {task_id} in memory, status={self.tasks_db[task_id].status}")
 
                 task = self.tasks_db[task_id]
                 if task.status != TaskStatus.QUEUED:
-                    logging.info(f"[task_processor] Task {task_id} has status={task.status}, skipping")
+                    logger.info(f"[task_processor] Task {task_id} has status={task.status}, skipping")
                     self.task_queue.task_done()
                     if task.status != TaskStatus.PAUSED:
                         self.tasks_db.pop(task_id, None)
                     continue
 
                 if self.is_globally_paused:
-                    logging.info(f"[task_processor] Globally paused, re-enqueuing task {task_id}")
+                    logger.info(f"[task_processor] Globally paused, re-enqueuing task {task_id}")
                     await self._enqueue_with_priority(task_id)
                     self.task_queue.task_done()
                     await asyncio.sleep(1)
                     continue
 
                 settings = await loop.run_in_executor(_TASK_DB_EXECUTOR, get_settings)
-                logging.info(f"[task_processor] Task {task_id} is QUEUED. processing_hours_enabled={settings.processing_hours_enabled}")
+                logger.info(f"[task_processor] Task {task_id} is QUEUED. processing_hours_enabled={settings.processing_hours_enabled}")
 
                 if settings.processing_hours_enabled:
                     day_flags = [
@@ -1116,7 +1118,7 @@ class TaskManager:
                     if not any(day_flags):
                         await self._enqueue_with_priority(task_id)
                         self.task_queue.task_done()
-                        logging.warning("No processing days enabled. Sleeping until settings change.")
+                        logger.warning("No processing days enabled. Sleeping until settings change.")
                         while True:
                             await asyncio.sleep(5)
                             current_settings = await loop.run_in_executor(_TASK_DB_EXECUTOR, get_settings)
@@ -1143,11 +1145,11 @@ class TaskManager:
                         self.task_queue.task_done()
 
                         if today_allowed and current_hour < start:
-                            logging.info(f"Outside hour window ({start}–{end}). Waiting for window or settings change.")
+                            logger.info(f"Outside hour window ({start}–{end}). Waiting for window or settings change.")
                         else:
                             next_day = next(i for i in range(1, 8) if day_flags[(today + i) % 7])
                             next_start, _ = _processing_window_for_day(settings, (today + next_day) % 7)
-                            logging.info(f"Outside processing window. Waiting until day {(today + next_day) % 7} at {next_start}h or settings change.")
+                            logger.info(f"Outside processing window. Waiting until day {(today + next_day) % 7} at {next_start}h or settings change.")
 
                         while True:
                             await asyncio.sleep(5)
@@ -1159,40 +1161,40 @@ class TaskManager:
                                 break
                         continue
 
-                logging.info(f"[task_processor] Starting process_video for task {task_id}")
+                logger.info(f"[task_processor] Starting process_video for task {task_id}")
                 self.is_processing = True
                 processing_task = asyncio.ensure_future(self.process_video(task_id))
                 self._processing_tasks[task_id] = processing_task
                 try:
                     await processing_task
                 except asyncio.CancelledError:
-                    logging.info(f"[task_processor] process_video task cancelled for {task_id}")
+                    logger.info(f"[task_processor] process_video task cancelled for {task_id}")
                 finally:
                     self._processing_tasks.pop(task_id, None)
                     self.task_queue.task_done()
                     self._refresh_processing_state()
-                logging.info(f"[task_processor] Completed process_video for task {task_id}")
+                logger.info(f"[task_processor] Completed process_video for task {task_id}")
 
                 # Small delay to allow other tasks to run
                 await asyncio.sleep(0.1)
 
             except asyncio.CancelledError:
-                logging.info("[task_processor] Processor shutdown requested")
+                logger.info("[task_processor] Processor shutdown requested")
                 self._refresh_processing_state()
                 raise
             except Exception as e:
-                logging.error(f"Task processor error: {e}", exc_info=True)
+                logger.error(f"Task processor error: {e}", exc_info=True)
                 self._refresh_processing_state()
                 # Re-enqueue the task if it was dequeued but lost due to the exception.
                 # Without this, the task disappears from the queue and the processor
                 # blocks at task_queue.get() indefinitely.
                 if task_id and task_id in self.tasks_db:
-                    logging.warning(f"[task_processor] Re-enqueuing task {task_id} after error to prevent queue loss")
+                    logger.warning(f"[task_processor] Re-enqueuing task {task_id} after error to prevent queue loss")
                     try:
                         await self._enqueue_with_priority(task_id)
                         self.task_queue.task_done()
                     except Exception as re_enqueue_err:
-                        logging.error(f"[task_processor] Failed to re-enqueue task {task_id}: {re_enqueue_err}")
+                        logger.error(f"[task_processor] Failed to re-enqueue task {task_id}: {re_enqueue_err}")
                 await asyncio.sleep(1)
 
     async def process_video(self, task_id: str):
@@ -1210,14 +1212,14 @@ class TaskManager:
         # Check if task was paused during processing
         if task_id in self._paused_tasks:
             self._paused_tasks.discard(task_id)
-            logging.info(f"[Task {task_id}] Task was paused, stopping processing")
+            logger.info(f"[Task {task_id}] Task was paused, stopping processing")
             return
 
         # Check if file still exists before processing (skip for merge tasks).
         # Offloaded to executor — Path.exists() blocks on hung network mounts.
         file_missing = task.file and not await loop.run_in_executor(None, Path(task.file.path).exists)
         if file_missing:
-            logging.info(f"[Task {task_id}] Source file not found: {task.file.path}")
+            logger.info(f"[Task {task_id}] Source file not found: {task.file.path}")
             task.status = TaskStatus.FAILED
             task.error = "Source file not found"
             finished_at = datetime.utcnow()
@@ -1226,9 +1228,9 @@ class TaskManager:
             await loop.run_in_executor(_TASK_DB_EXECUTOR, update_task, task)
             deleted = await loop.run_in_executor(_TASK_DB_EXECUTOR, delete_task, task_id)
             if deleted:
-                logging.info(f"[Task {task_id}] Deleted terminal task after source-file-not-found cleanup")
+                logger.info(f"[Task {task_id}] Deleted terminal task after source-file-not-found cleanup")
             else:
-                logging.warning(f"[Task {task_id}] Terminal task was not found for source-file-not-found cleanup")
+                logger.warning(f"[Task {task_id}] Terminal task was not found for source-file-not-found cleanup")
             self.tasks_db.pop(task_id, None)
             return
 
@@ -1316,7 +1318,7 @@ class TaskManager:
 
                     needs_frame_pacing_repair = analysis.status in ("suspect", "severe")
                     if not needs_frame_pacing_repair:
-                        logging.info(
+                        logger.info(
                             "[Task %s] Frame pacing repair skipped after analysis: status=%s score=%s",
                             task_id,
                             analysis.status,
@@ -1401,7 +1403,7 @@ class TaskManager:
                         created_files=created_files,
                     )
                 except asyncio.CancelledError:
-                    logging.info(f"[Task {task_id}] Video merge cancelled")
+                    logger.info(f"[Task {task_id}] Video merge cancelled")
                     raise
 
                 await self.update_task_progress(task_id, 100.0, ProcessingStage.VIDEO_MERGING)
@@ -1437,9 +1439,9 @@ class TaskManager:
                             merged_srt_path = str(Path(output_path).with_suffix(".srt"))
                             try:
                                 merge_subtitles(subtitle_inputs, merged_srt_path, created_files)
-                                logging.info(f"[Task {task_id}] Merged {len(subtitle_inputs)} subtitle files → {merged_srt_path}")
+                                logger.info(f"[Task {task_id}] Merged {len(subtitle_inputs)} subtitle files → {merged_srt_path}")
                             except Exception as e:
-                                logging.warning(f"[Task {task_id}] Subtitle merge failed, skipping: {e}")
+                                logger.warning(f"[Task {task_id}] Subtitle merge failed, skipping: {e}")
                                 merged_srt_path = None
 
                         # Delete all input file records from DB; delete from disk only if not the output path
@@ -1453,15 +1455,15 @@ class TaskManager:
                                             try:
                                                 Path(child.path).unlink(missing_ok=True)
                                                 file_crud.delete_by_id(child.id)
-                                                logging.info(f"[Task {task_id}] Deleted subtitle file: {child.path}")
+                                                logger.info(f"[Task {task_id}] Deleted subtitle file: {child.path}")
                                             except Exception as e:
-                                                logging.warning(f"[Task {task_id}] Error deleting subtitle {child.path}: {e}")
+                                                logger.warning(f"[Task {task_id}] Error deleting subtitle {child.path}: {e}")
                                 if input_path != output_path:
                                     Path(input_path).unlink(missing_ok=True)
                                 file_crud.delete_by_path(input_path)
-                                logging.info(f"[Task {task_id}] Deleted input file record: {input_path}")
+                                logger.info(f"[Task {task_id}] Deleted input file record: {input_path}")
                             except Exception as e:
-                                logging.warning(f"[Task {task_id}] Error deleting input file {input_path}: {e}")
+                                logger.warning(f"[Task {task_id}] Error deleting input file {input_path}: {e}")
 
                         # Create fresh record for the merged output
                         metadata = get_video_metadata(output_path)
@@ -1479,7 +1481,7 @@ class TaskManager:
                             codec=metadata.get("codec"),
                             bitrate=metadata.get("bitrate"),
                         )
-                        logging.info(
+                        logger.info(
                             f"[Task {task_id}] Created merged file record: {output_path} (duration={metadata.get('duration')}, resolution={metadata.get('width')}x{metadata.get('height')}, codec={metadata.get('codec')})"
                         )
 
@@ -1496,7 +1498,7 @@ class TaskManager:
                                 status="done",
                             )
                             file_crud.set_parent_for_file(srt_record.id, file_metadata.id)
-                            logging.info(f"[Task {task_id}] Registered merged subtitle: {merged_srt_path}")
+                            logger.info(f"[Task {task_id}] Registered merged subtitle: {merged_srt_path}")
 
                         return {
                             "id": file_metadata.id,
@@ -1534,9 +1536,9 @@ class TaskManager:
                         codec=merged_file_data["codec"],
                         bitrate=merged_file_data["bitrate"],
                     )
-                    logging.info(f"[Task {task_id}] Assigned merged file: {task.file.name}")
+                    logger.info(f"[Task {task_id}] Assigned merged file: {task.file.name}")
                 else:
-                    logging.error(f"[Task {task_id}] Failed to get merged file data")
+                    logger.error(f"[Task {task_id}] Failed to get merged file data")
                     raise ValueError("Merged file data is missing")
 
                 await self._emit_notification_tracked(
@@ -1548,7 +1550,7 @@ class TaskManager:
                 )
 
                 # Merge tasks complete immediately after merging
-                logging.info(f"[Task {task_id}] Merge complete, marking task as finished")
+                logger.info(f"[Task {task_id}] Merge complete, marking task as finished")
 
             elif task.type in (TaskType.SCENE, TaskType.SPLIT, TaskType.ALL):
                 # Merge tasks skip scene/split/subtitle processing
@@ -1578,9 +1580,9 @@ class TaskManager:
                         )
                         for s in existing_scenes
                     ]
-                    logging.info(f"[Task {task_id}] Using {len(scenes)} cached scenes from DB")
+                    logger.info(f"[Task {task_id}] Using {len(scenes)} cached scenes from DB")
                 else:
-                    logging.info(f"[Task {task_id}] Starting scene detection for: {task.file.path}")
+                    logger.info(f"[Task {task_id}] Starting scene detection for: {task.file.path}")
 
                     async def _scene_progress(pct: float):
                         await self.update_task_progress(task_id, round(pct, 2), ProcessingStage.SCENE_DETECTION)
@@ -1603,10 +1605,10 @@ class TaskManager:
                         )
                         tried.append(effective_detector)
                     except asyncio.CancelledError:
-                        logging.info(f"[Task {task_id}] Scene detection cancelled")
+                        logger.info(f"[Task {task_id}] Scene detection cancelled")
                         raise
                     except Exception as e:
-                        logging.warning(f"[Task {task_id}] Detector '{effective_detector}' failed: {e}")
+                        logger.warning(f"[Task {task_id}] Detector '{effective_detector}' failed: {e}")
                         last_error = e
                         tried.append(effective_detector)
 
@@ -1616,7 +1618,7 @@ class TaskManager:
                         for fallback in DETECTOR_FALLBACK_ORDER:
                             if fallback in tried:
                                 continue
-                            logging.info(f"[Task {task_id}] Retrying with detector '{fallback}' (got {len(scenes)} scenes)")
+                            logger.info(f"[Task {task_id}] Retrying with detector '{fallback}' (got {len(scenes)} scenes)")
                             try:
                                 scenes = await detect_scenes(
                                     task.file.path,
@@ -1631,17 +1633,17 @@ class TaskManager:
                                 )
                                 tried.append(fallback)
                             except asyncio.CancelledError:
-                                logging.info(f"[Task {task_id}] Scene detection cancelled")
+                                logger.info(f"[Task {task_id}] Scene detection cancelled")
                                 raise
                             except Exception as e:
-                                logging.warning(f"[Task {task_id}] Detector '{fallback}' failed: {e}")
+                                logger.warning(f"[Task {task_id}] Detector '{fallback}' failed: {e}")
                                 last_error = e
                                 tried.append(fallback)
                                 continue
                             # SCENE tasks accept ≥1 scene; SPLIT/ALL need >1
                             sufficient = len(scenes) >= 1 if task.type == TaskType.SCENE else len(scenes) > 1
                             if sufficient:
-                                logging.info(f"[Task {task_id}] Detector '{fallback}' found {len(scenes)} scenes")
+                                logger.info(f"[Task {task_id}] Detector '{fallback}' found {len(scenes)} scenes")
                                 task.scene_detector = fallback
                                 last_error = None
                                 file_name = task.file.name if task.file else "video"
@@ -1685,13 +1687,13 @@ class TaskManager:
                                     for i, (start_tc, end_tc) in enumerate(scenes)
                                 ]
                             )
-                            logging.info(f"[Task {task_id}] Saved {len(scenes)} scenes to DB")
+                            logger.info(f"[Task {task_id}] Saved {len(scenes)} scenes to DB")
                         finally:
                             close_db(db)
 
                     await loop.run_in_executor(None, _save_scenes_to_db)
 
-                logging.info(f"[Task {task_id}] Detected {len(scenes)} scenes")
+                logger.info(f"[Task {task_id}] Detected {len(scenes)} scenes")
 
                 await self.update_task_progress(task_id, 100.0, ProcessingStage.SCENE_DETECTION)
                 task.scene_count = len(scenes)
@@ -1720,7 +1722,7 @@ class TaskManager:
                         f"Video duration {video_duration:.0f}s is below the split threshold of {split_min_duration}s"
                     )
 
-                logging.info(f"[Task {task_id}] Starting video splitting for: {task.file.path}")
+                logger.info(f"[Task {task_id}] Starting video splitting for: {task.file.path}")
 
                 task.currentStage = ProcessingStage.VIDEO_SPLITTING
                 task.stageStartedAt = utc_isoformat(datetime.utcnow())
@@ -1749,11 +1751,11 @@ class TaskManager:
                         overwrite_existing=bool(task.overwrite_split),
                     )
                 except asyncio.CancelledError:
-                    logging.info(f"[Task {task_id}] Video splitting cancelled")
+                    logger.info(f"[Task {task_id}] Video splitting cancelled")
                     raise
                 except SplitVideoFfmpegError as e:
                     split_failed_error = e
-                    logging.warning(f"[Task {task_id}] split_video failed, attempting video reencoding fallback: {e}")
+                    logger.warning(f"[Task {task_id}] split_video failed, attempting video reencoding fallback: {e}")
                     await self._cleanup_partial_split_outputs(task_id, task.file.path, len(scenes), created_files)
 
                     await self._emit_notification_tracked(
@@ -1766,7 +1768,7 @@ class TaskManager:
 
                     try:
                         try:
-                            logging.info(f"[Task {task_id}] Starting video re-encoding for fallback")
+                            logger.info(f"[Task {task_id}] Starting video re-encoding for fallback")
                             task.currentStage = ProcessingStage.VIDEO_REENCODING
                             task.stageStartedAt = utc_isoformat(datetime.utcnow())
                             await loop.run_in_executor(_TASK_DB_EXECUTOR, update_task, task)
@@ -1776,13 +1778,13 @@ class TaskManager:
                                 cancel_event=cancel_event,
                                 require_gpu=bool(settings.split_gpu_required),
                             )
-                            logging.info(f"[Task {task_id}] Video re-encoding completed successfully using {encoder_used}")
+                            logger.info(f"[Task {task_id}] Video re-encoding completed successfully using {encoder_used}")
 
                         except Exception as reencode_error:
-                            logging.error(f"[Task {task_id}] reencode_video failed: {reencode_error}")
+                            logger.error(f"[Task {task_id}] reencode_video failed: {reencode_error}")
                             raise
 
-                        logging.info(f"[Task {task_id}] Retrying video split with re-encoded file")
+                        logger.info(f"[Task {task_id}] Retrying video split with re-encoded file")
 
                         await self._emit_notification_tracked(
                             NotificationType.STAGE_COMPLETED,
@@ -1811,10 +1813,10 @@ class TaskManager:
                             overwrite_existing=bool(task.overwrite_split),
                         )
 
-                        logging.info(f"[Task {task_id}] Video splitting succeeded with re-encoded file")
+                        logger.info(f"[Task {task_id}] Video splitting succeeded with re-encoded file")
 
                     except asyncio.CancelledError:
-                        logging.info(f"[Task {task_id}] Video splitting with video reencoding cancelled")
+                        logger.info(f"[Task {task_id}] Video splitting with video reencoding cancelled")
                         raise
                     except Exception as retry_error:
                         raise Exception(f"Video splitting failed even after video reencoding: {retry_error}") from split_failed_error
@@ -1861,11 +1863,11 @@ class TaskManager:
                             )
                             for s in db_scenes
                         ]
-                        logging.info(f"[Task {task_id}] Loaded {len(scenes)} scenes from DB for subtitle task")
+                        logger.info(f"[Task {task_id}] Loaded {len(scenes)} scenes from DB for subtitle task")
                     else:
-                        logging.info(f"[Task {task_id}] No scenes in DB; will generate subtitle for original file")
+                        logger.info(f"[Task {task_id}] No scenes in DB; will generate subtitle for original file")
 
-                logging.info(f"[Task {task_id}] Starting subtitle generation")
+                logger.info(f"[Task {task_id}] Starting subtitle generation")
 
                 try:
                     if scenes:
@@ -1896,7 +1898,7 @@ class TaskManager:
                                     cancel_event=cancel_event,
                                     require_gpu=bool(settings.subtitle_gpu_required),
                                 )
-                                logging.info(f"[Task {task_id}] Saving subtitle for segment {i + 1}")
+                                logger.info(f"[Task {task_id}] Saving subtitle for segment {i + 1}")
                                 await loop.run_in_executor(None, save_subtitles, str(target_path), subtitles, created_files)
 
                         await asyncio.gather(
@@ -1915,10 +1917,10 @@ class TaskManager:
                             cancel_event=cancel_event,
                             require_gpu=bool(settings.subtitle_gpu_required),
                         )
-                        logging.info(f"[Task {task_id}] Saving subtitle for original file")
+                        logger.info(f"[Task {task_id}] Saving subtitle for original file")
                         await loop.run_in_executor(None, save_subtitles, task.file.path, subtitles, created_files)
                 except asyncio.CancelledError:
-                    logging.info(f"[Task {task_id}] Subtitle generation cancelled")
+                    logger.info(f"[Task {task_id}] Subtitle generation cancelled")
                     raise
 
                 await self.update_task_progress(task_id, 100.0, ProcessingStage.SUBTITLE_GENERATION)
@@ -1942,7 +1944,7 @@ class TaskManager:
                     skip_reason = f"Task type '{task.type.value}' does not trigger subtitle generation"
 
                 if skip_reason:
-                    logging.info(f"[Task {task_id}] Skipping subtitle generation for '{task.file.name}': {skip_reason}")
+                    logger.info(f"[Task {task_id}] Skipping subtitle generation for '{task.file.name}': {skip_reason}")
 
             # Track newly created files after task completion
             if task.type == TaskType.SPLIT or task.type == TaskType.ALL:
@@ -1975,13 +1977,13 @@ class TaskManager:
                 if task.type == TaskType.MERGE and task.file:
                     await self._maybe_queue_subtitle_task(task.file, had_subtitles=had_subtitles)
             except Exception as update_error:
-                logging.error(f"[Task {task_id}] Failed to update completed task in DB: {update_error}")
+                logger.error(f"[Task {task_id}] Failed to update completed task in DB: {update_error}")
                 self._refresh_processing_state()
 
             self._cancel_events.pop(task_id, None)
             self._progress_snapshots.pop(task_id, None)
             self.tasks_db.pop(task_id, None)
-            logging.info(f"[Task {task_id}] Completed successfully")
+            logger.info(f"[Task {task_id}] Completed successfully")
 
             if task_update_ok and task.delete_video_after_completion and task.file:
                 try:
@@ -2000,21 +2002,21 @@ class TaskManager:
                                 db.commit()
                         finally:
                             close_db(db)
-                        logging.info(f"[Task {task_id}] Deleted source video: {file_path}")
+                        logger.info(f"[Task {task_id}] Deleted source video: {file_path}")
 
                     await loop.run_in_executor(None, _delete_source_file)
                 except Exception as e:
-                    logging.error(f"[Task {task_id}] Failed to delete source video: {e}", exc_info=True)
+                    logger.error(f"[Task {task_id}] Failed to delete source video: {e}", exc_info=True)
 
         except asyncio.CancelledError:
-            logging.info(f"[Task {task_id}] Task cancelled")
+            logger.info(f"[Task {task_id}] Task cancelled")
             if task.status == TaskStatus.PAUSED:
                 # Task was paused mid-processing — keep PAUSED status, leave in tasks_db
-                logging.info(f"[Task {task_id}] Task was paused, preserving PAUSED state")
+                logger.info(f"[Task {task_id}] Task was paused, preserving PAUSED state")
                 try:
                     await loop.run_in_executor(_TASK_DB_EXECUTOR, update_task, task)
                 except Exception as update_error:
-                    logging.error(f"[Task {task_id}] Failed to persist paused task in DB: {update_error}")
+                    logger.error(f"[Task {task_id}] Failed to persist paused task in DB: {update_error}")
                 self._cancel_events.pop(task_id, None)
                 self._progress_snapshots.pop(task_id, None)
                 self._refresh_processing_state()
@@ -2041,22 +2043,22 @@ class TaskManager:
                 try:
                     await loop.run_in_executor(_TASK_DB_EXECUTOR, update_task, task)
                 except Exception as update_error:
-                    logging.error(f"[Task {task_id}] Failed to update cancelled task in DB: {update_error}")
+                    logger.error(f"[Task {task_id}] Failed to update cancelled task in DB: {update_error}")
 
             await self._cleanup_created_files(task_id, created_files)
             if _should_delete_failed_task(task.error):
                 deleted = await loop.run_in_executor(_TASK_DB_EXECUTOR, delete_task, task_id)
                 if deleted:
-                    logging.info(f"[Task {task_id}] Deleted terminal task after ignored-error cleanup: {task.error}")
+                    logger.info(f"[Task {task_id}] Deleted terminal task after ignored-error cleanup: {task.error}")
                 else:
-                    logging.warning(f"[Task {task_id}] Terminal task was not found for ignored-error cleanup: {task.error}")
+                    logger.warning(f"[Task {task_id}] Terminal task was not found for ignored-error cleanup: {task.error}")
             self._cancel_events.pop(task_id, None)
             self._progress_snapshots.pop(task_id, None)
             self.tasks_db.pop(task_id, None)
             self._refresh_processing_state()
 
         except Exception as e:
-            logging.error(f"[Task {task_id}] Error: {str(e)}", exc_info=True)
+            logger.error(f"[Task {task_id}] Error: {str(e)}", exc_info=True)
 
             # Improved error handling for failed state update
             try:
@@ -2077,16 +2079,16 @@ class TaskManager:
                     file_id=file_id,
                 )
             except Exception as update_error:
-                logging.error(f"[Task {task_id}] Failed to update failed task in DB: {update_error}")
+                logger.error(f"[Task {task_id}] Failed to update failed task in DB: {update_error}")
                 # Continue with error reporting - task may still be processed
 
             await self._cleanup_created_files(task_id, created_files)
             if _should_delete_failed_task(task.error):
                 deleted = await loop.run_in_executor(_TASK_DB_EXECUTOR, delete_task, task_id)
                 if deleted:
-                    logging.info(f"[Task {task_id}] Deleted terminal task after ignored-error cleanup: {task.error}")
+                    logger.info(f"[Task {task_id}] Deleted terminal task after ignored-error cleanup: {task.error}")
                 else:
-                    logging.warning(f"[Task {task_id}] Terminal task was not found for ignored-error cleanup: {task.error}")
+                    logger.warning(f"[Task {task_id}] Terminal task was not found for ignored-error cleanup: {task.error}")
             self._cancel_events.pop(task_id, None)
             self._progress_snapshots.pop(task_id, None)
             self.tasks_db.pop(task_id, None)

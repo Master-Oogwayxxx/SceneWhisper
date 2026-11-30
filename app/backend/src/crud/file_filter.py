@@ -10,6 +10,8 @@ from ..schemas.db_helper import close_db, get_db
 from ..schemas.setting import SettingRecord
 from .setting import get_settings
 
+logger = logging.getLogger(__name__)
+
 MAX_PRESETS = 50
 
 _FILTER_KEYS = frozenset({
@@ -235,7 +237,7 @@ def create_file_filter(name: str, filters: dict[str, Any]) -> dict[str, Any]:
         _persist_presets(db, row, presets)
         return preset
     except Exception as e:
-        logging.error("create_file_filter failed: %s", e)
+        logger.error("create_file_filter failed: %s", e)
         raise
     finally:
         close_db(db)
@@ -294,7 +296,7 @@ def update_file_filter(
         _persist_presets(db, row, presets)
         return preset
     except Exception as e:
-        logging.error("update_file_filter failed: %s", e)
+        logger.error("update_file_filter failed: %s", e)
         raise
     finally:
         close_db(db)
@@ -319,7 +321,7 @@ def delete_file_filter(preset_id: str) -> None:
 
         _persist_presets(db, row, filtered)
     except Exception as e:
-        logging.error("delete_file_filter failed: %s", e)
+        logger.error("delete_file_filter failed: %s", e)
         raise
     finally:
         close_db(db)

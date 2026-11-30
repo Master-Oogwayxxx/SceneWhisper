@@ -11,6 +11,8 @@ from ..models.models import LogEntry, LogsResponse
 from ..schemas.db_helper import SessionLocal
 from ..schemas.log import LogRecord
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api")
 
 
@@ -72,7 +74,7 @@ async def stream_logs():
         except asyncio.CancelledError:
             pass
         except Exception as e:
-            logging.error(f"SSE stream error: {e}")
+            logger.error(f"SSE stream error: {e}")
             yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"
         finally:
             db.close()

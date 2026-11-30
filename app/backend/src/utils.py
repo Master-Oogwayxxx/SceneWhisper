@@ -14,6 +14,8 @@ from fastapi import HTTPException
 
 from .models.models import Task
 
+logger = logging.getLogger(__name__)
+
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".flv", ".wmv"}
 
 
@@ -31,7 +33,7 @@ def _timezone_from_name(tz_name: str | None):
         try:
             return ZoneInfo(tz_name)
         except ZoneInfoNotFoundError:
-            logging.warning("Invalid TZ value %s; falling back to system local timezone", tz_name)
+            logger.warning("Invalid TZ value %s; falling back to system local timezone", tz_name)
     return datetime.now().astimezone().tzinfo
 
 
@@ -245,7 +247,7 @@ def get_scenes(path: str):
     try:
         scenes = serialize_scenes(scene_path)
     except Exception as e:
-        logging.error(e)
+        logger.error(e)
         return []
 
     return scenes

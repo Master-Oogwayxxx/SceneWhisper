@@ -28,6 +28,8 @@ from ..schemas.directory_monitor import DirectoryMonitorRecord
 from ..schemas.file import FileRecord
 from ..utils import generate_filename_id, get_video_metadata, is_ignored
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/directory")
 
 
@@ -176,7 +178,7 @@ def _process_file(entry, known_files: dict[str, dict] = {}) -> tuple[Optional[Fi
             bitrate=meta.get("bitrate"),
         ), False
     except Exception as e:
-        logging.error(f"Failed processing file {entry.path}: {e}")
+        logger.error(f"Failed processing file {entry.path}: {e}")
         return None, False
 
 
@@ -218,7 +220,7 @@ async def stream_directory_contents(target_path: Path, ignore_patterns: list[str
             try:
                 return await asyncio.wait_for(asyncio.shield(fut), timeout=_FILE_PROCESS_TIMEOUT)
             except asyncio.TimeoutError:
-                logging.warning(f"File processing timed out after {_FILE_PROCESS_TIMEOUT}s, skipping: {path}")
+                logger.warning(f"File processing timed out after {_FILE_PROCESS_TIMEOUT}s, skipping: {path}")
                 return None, False
         timeout_tasks = [asyncio.ensure_future(_with_timeout(f, files_to_process[i].path)) for i, f in enumerate(raw_futures)]
         for coro in asyncio.as_completed(timeout_tasks):
@@ -404,7 +406,7 @@ async def scan_all_directories_stream(
                             }
                     except Exception as e:
                         db.rollback()
-                        logging.error(f"Error processing file {file_entry.name}: {e}")
+                        logger.error(f"Error processing file {file_entry.name}: {e}")
 
                 # Single bulk UPDATE for all unchanged files in this directory — replaces N individual queries+commits.
                 if cached_paths:
@@ -454,7 +456,7 @@ async def scan_all_directories_stream(
 
             yield {"event": "done", "data": json.dumps({"current_file": "No more files to process", "processed": processed_files, "total": total_files, "percentage": 100, "skipped": skipped_files})}
         except Exception as exc:
-            logging.exception("Directory scan stream failed")
+            logger.exception("Directory scan stream failed")
             yield {"event": "scan_error", "data": f"Scan failed: {exc}"}
 
     return EventSourceResponse(event_generator(), ping=15)
@@ -516,7 +518,7 @@ async def scan_directory(directory_path: str, db: Session = Depends(db_session))
                 )
                 files_processed += 1
             except Exception as e:
-                logging.error(f"Error creating file metadata for {file_entry.name}: {e}")
+                logger.error(f"Error creating file metadata for {file_entry.name}: {e}")
 
         # Emit FILES_FOUND and SCAN_COMPLETED notifications
         if files_processed > 0:
@@ -742,7 +744,7 @@ async def get_directory_tree(path: str, db: Session = Depends(db_session)):
     try:
         return build_tree(root_record)
     except Exception as e:
-        logging.error(f"Error building tree: {e}")
+        logger.error(f"Error building tree: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

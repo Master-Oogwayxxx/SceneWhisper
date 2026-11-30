@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from ..crud.setting import get_settings, patch_settings
 from ..utils import calculate_next_run, utc_isoformat
 
+logger = logging.getLogger(__name__)
+
 _POLL_INTERVAL = 60
 _STARTUP_DELAY = 15
 _REQUEST_RETRIES = 5
@@ -54,7 +56,7 @@ def _get_scan_url(settings) -> str:
         try:
             selected = json.loads(selected)
         except json.JSONDecodeError:
-            logging.warning("Invalid JSON in selected_scan_directories; scanning all directories")
+            logger.warning("Invalid JSON in selected_scan_directories; scanning all directories")
             selected = []
     if not isinstance(selected, list):
         selected = []
@@ -140,5 +142,5 @@ async def directory_scan_scheduler() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logging.error("directory_scan_scheduler error: %s", exc, exc_info=True)
+            logger.error("directory_scan_scheduler error: %s", exc, exc_info=True)
             await asyncio.sleep(_POLL_INTERVAL)

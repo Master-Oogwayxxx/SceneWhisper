@@ -17,6 +17,8 @@ from ..schemas.scene import SceneRecord
 from ..schemas.task import TaskRecord
 from .setting import get_settings
 
+logger = logging.getLogger(__name__)
+
 
 def _duration_to_seconds(duration: str | int | float | None) -> float | None:
     if duration is None:
@@ -143,7 +145,7 @@ def record_to_task(record: TaskRecord, file_record: FileRecord = None) -> Task:
         if file_record:
             file = _file_record_to_model(file_record)
         else:
-            logging.warning(f"File with ID {record.file_id} not found for Task {record.id}")
+            logger.warning(f"File with ID {record.file_id} not found for Task {record.id}")
 
     return Task(
         id=record.id,
@@ -196,7 +198,7 @@ def create_task(task: Task) -> Task:
             ).first()
 
             if existing_task:
-                logging.info(f"Task already exists for file {task.file.name} with type {task.type.value}, returning existing task")
+                logger.info(f"Task already exists for file {task.file.name} with type {task.type.value}, returning existing task")
                 return record_to_task(existing_task)
 
         record = TaskRecord(
@@ -250,7 +252,7 @@ def get_task(task_id: str) -> Optional[Task]:
         return None
 
     except Exception as e:
-        logging.error(f"Error fetching task {task_id}: {e}")
+        logger.error(f"Error fetching task {task_id}: {e}")
         return None
 
     finally:
@@ -270,7 +272,7 @@ def get_all_tasks() -> List[Task]:
         return [t for t in (record_to_task(task_rec, file_rec) for task_rec, file_rec in results) if t is not None]
 
     except Exception as e:
-        logging.error(f"Error fetching all tasks: {e}")
+        logger.error(f"Error fetching all tasks: {e}")
         return []
 
     finally:
@@ -351,7 +353,7 @@ def get_tasks_paginated(
         return tasks, total
 
     except Exception as e:
-        logging.error(f"Error fetching paginated tasks: {e}")
+        logger.error(f"Error fetching paginated tasks: {e}")
         return [], 0
 
     finally:
@@ -398,7 +400,7 @@ def update_task(task: Task) -> Task:
         return task
 
     except Exception as e:
-        logging.error(f"Error updating task {task.id}: {e}")
+        logger.error(f"Error updating task {task.id}: {e}")
         return task
 
     finally:
@@ -419,7 +421,7 @@ def delete_task(task_id: str) -> bool:
         return False
 
     except Exception as e:
-        logging.error(f"Error deleting task {task_id}: {e}")
+        logger.error(f"Error deleting task {task_id}: {e}")
         return False
 
     finally:
@@ -440,10 +442,10 @@ def delete_tasks_by_status(status: TaskStatus) -> int:
     try:
         result = db.query(TaskRecord).filter(TaskRecord.status == status).delete()
         db.commit()
-        logging.debug(f"Deleted {result} tasks with status {status}")
+        logger.debug(f"Deleted {result} tasks with status {status}")
         return result
     except Exception as e:
-        logging.error(f"Error deleting tasks with status {status}: {e}")
+        logger.error(f"Error deleting tasks with status {status}: {e}")
         return 0
     finally:
         close_db(db)
@@ -457,10 +459,10 @@ def delete_tasks_by_ids(task_ids: list[str]) -> int:
     try:
         result = db.query(TaskRecord).filter(TaskRecord.id.in_(task_ids)).delete(synchronize_session=False)
         db.commit()
-        logging.debug(f"Deleted {result} tasks by IDs")
+        logger.debug(f"Deleted {result} tasks by IDs")
         return result
     except Exception as e:
-        logging.error(f"Error deleting tasks by IDs: {e}")
+        logger.error(f"Error deleting tasks by IDs: {e}")
         return 0
     finally:
         close_db(db)
@@ -477,7 +479,7 @@ def get_task_ids_by_file_and_statuses(file_id: str, statuses: list[str]) -> list
         )
         return [r.id for r in records]
     except Exception as e:
-        logging.error(f"Error fetching task IDs for file {file_id}: {e}")
+        logger.error(f"Error fetching task IDs for file {file_id}: {e}")
         return []
     finally:
         close_db(db)
@@ -551,7 +553,7 @@ def get_file_badge_tasks() -> List[Task]:
 
         return badge_tasks
     except Exception as exc:
-        logging.error("Error fetching file badge tasks: %s", exc)
+        logger.error("Error fetching file badge tasks: %s", exc)
         return []
     finally:
         close_db(db)
@@ -572,7 +574,7 @@ def get_task_ids_by_file_statuses_and_types(file_id: str, statuses: list[str], t
         )
         return [r.id for r in records]
     except Exception as e:
-        logging.error(f"Error fetching task IDs for file {file_id}: {e}")
+        logger.error(f"Error fetching task IDs for file {file_id}: {e}")
         return []
     finally:
         close_db(db)
@@ -604,7 +606,7 @@ def get_tasks_by_status(status: TaskStatus) -> List[Task]:
         return [t for t in (record_to_task(task_rec, file_rec) for task_rec, file_rec in results) if t is not None]
 
     except Exception as e:
-        logging.error(f"Error fetching tasks with status {status}: {e}")
+        logger.error(f"Error fetching tasks with status {status}: {e}")
         return []
 
     finally:
@@ -671,7 +673,7 @@ def get_tasks_by_status_paginated(
         return tasks, total
 
     except Exception as e:
-        logging.error(f"Error fetching paginated tasks with status {status}: {e}")
+        logger.error(f"Error fetching paginated tasks with status {status}: {e}")
         return [], 0
 
     finally:
@@ -686,7 +688,7 @@ def bulk_update_queue_positions(ordered_task_ids: list[str]) -> None:
             db.query(TaskRecord).filter(TaskRecord.id == task_id).update({"queue_position": i + 1})
         db.commit()
     except Exception as e:
-        logging.error(f"Error updating queue positions: {e}")
+        logger.error(f"Error updating queue positions: {e}")
         db.rollback()
     finally:
         close_db(db)
@@ -718,7 +720,7 @@ def get_task_stats() -> dict:
         }
 
     except Exception as e:
-        logging.error(f"Error fetching task statistics: {e}")
+        logger.error(f"Error fetching task statistics: {e}")
         return {}
 
     finally:
@@ -737,7 +739,7 @@ def has_completed_split(file_id: str) -> bool:
         ).first()
         return record is not None
     except Exception as e:
-        logging.error(f"Error checking split status for file {file_id}: {e}")
+        logger.error(f"Error checking split status for file {file_id}: {e}")
         return False
     finally:
         close_db(db)
@@ -755,7 +757,7 @@ def has_completed_subtitles(file_id: str) -> bool:
         ).first()
         return record is not None
     except Exception as e:
-        logging.error(f"Error checking subtitle status for file {file_id}: {e}")
+        logger.error(f"Error checking subtitle status for file {file_id}: {e}")
         return False
     finally:
         close_db(db)
@@ -772,7 +774,7 @@ def has_active_task(file_id: str, task_type: TaskType) -> bool:
         ).first()
         return record is not None
     except Exception as e:
-        logging.error(f"Error checking active task for file {file_id}: {e}")
+        logger.error(f"Error checking active task for file {file_id}: {e}")
         return False
     finally:
         close_db(db)
@@ -789,7 +791,7 @@ def has_cancelled_or_failed_task(file_id: str, task_type: TaskType) -> bool:
         ).first()
         return record is not None
     except Exception as e:
-        logging.error(f"Error checking cancelled/failed task for file {file_id}: {e}")
+        logger.error(f"Error checking cancelled/failed task for file {file_id}: {e}")
         return False
     finally:
         close_db(db)
@@ -806,7 +808,7 @@ def has_active_split_task(file_id: str) -> bool:
         ).first()
         return record is not None
     except Exception as e:
-        logging.error(f"Error checking active split task for file {file_id}: {e}")
+        logger.error(f"Error checking active split task for file {file_id}: {e}")
         return False
     finally:
         close_db(db)
@@ -1063,7 +1065,7 @@ def get_overview_stats() -> dict:
         }
 
     except Exception as e:
-        logging.error(f"Error fetching overview statistics: {e}")
+        logger.error(f"Error fetching overview statistics: {e}")
         return {
             "processing": {
                 "total": 0, "queued": 0, "processing": 0, "completed": 0, "failed": 0, "cancelled": 0,

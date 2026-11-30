@@ -923,7 +923,7 @@ def _generate_subtitles_sync(
 ) -> str:
     """Synchronous subtitle generation (runs in thread pool)"""
 
-    logging.info(f"Generating subtitles for {video_path}")
+    logger.info(f"Generating subtitles for {video_path}")
 
     language_map = {
         "english": "en",

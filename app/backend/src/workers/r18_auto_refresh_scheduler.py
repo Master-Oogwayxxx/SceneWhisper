@@ -11,6 +11,8 @@ from ..crud.setting import get_settings, patch_settings
 from ..schemas.r18_db import R18_DB_PATH, schedule_import_from_url
 from ..utils import calculate_next_run, utc_isoformat
 
+logger = logging.getLogger(__name__)
+
 _POLL_INTERVAL = 60
 
 
@@ -83,5 +85,5 @@ async def r18_auto_refresh_scheduler() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logging.error("r18_auto_refresh_scheduler error: %s", exc, exc_info=True)
+            logger.error("r18_auto_refresh_scheduler error: %s", exc, exc_info=True)
             await asyncio.sleep(_POLL_INTERVAL)

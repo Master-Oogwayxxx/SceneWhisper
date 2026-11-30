@@ -5,6 +5,8 @@ from .crud.notification import create_notification
 from .models.notification import NotificationType
 from .ws_manager import ws_manager
 
+logger = logging.getLogger(__name__)
+
 _main_loop: asyncio.AbstractEventLoop | None = None
 # The FastAPI loop runs on the server thread. Synchronous workers cannot use
 # asyncio.get_running_loop(), so keep a reference for cross-thread broadcasts.
@@ -32,7 +34,7 @@ async def emit_notification(
         notif = await loop.run_in_executor(None, create_notification, type, title, message, task_id, file_id)
         await ws_manager.broadcast({"event": "notification", "data": notif.model_dump()})
     except Exception as e:
-        logging.error(f"Error emitting notification: {e}")
+        logger.error(f"Error emitting notification: {e}")
 
 
 def emit_notification_sync(
@@ -52,7 +54,7 @@ def emit_notification_sync(
         notif = create_notification(type, title, message, task_id, file_id)
         loop = _main_loop
         if loop is None or not loop.is_running():
-            logging.warning("Notification loop unavailable; stored notification in DB only")
+            logger.warning("Notification loop unavailable; stored notification in DB only")
             return
         # Do not call get_running_loop() here: this worker thread has no loop.
         # Schedule the async broadcast on the loop captured during FastAPI
@@ -63,4 +65,4 @@ def emit_notification_sync(
         )
         future.result(timeout=10)
     except Exception as e:
-        logging.error(f"Error emitting sync notification: {e}")
+        logger.error(f"Error emitting sync notification: {e}")

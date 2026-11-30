@@ -23,6 +23,8 @@ from ..schemas.file import FileRecord
 from ..schemas.task import TaskRecord
 from ..utils import calculate_next_run, find_pyscenedetect_splits, generate_filename_id, get_video_duration, is_ignored, is_pyscenedetect_split, utc_isoformat
 
+logger = logging.getLogger(__name__)
+
 
 _POLL_INTERVAL = 60  # seconds — check monitors every minute
 _CLEANUP_INTERVAL = 3600  # seconds — cleanup old notifications every hour
@@ -157,12 +159,12 @@ def _run_wal_checkpoint() -> None:
         if row:
             busy, log_frames, checkpointed = row
             if busy:
-                logging.warning(f"WAL checkpoint: {log_frames - checkpointed} frames not checkpointed (busy readers)")
+                logger.warning(f"WAL checkpoint: {log_frames - checkpointed} frames not checkpointed (busy readers)")
             else:
-                logging.debug(f"WAL checkpoint: {checkpointed}/{log_frames} frames checkpointed, WAL truncated")
+                logger.debug(f"WAL checkpoint: {checkpointed}/{log_frames} frames checkpointed, WAL truncated")
         db.commit()
     except Exception as e:
-        logging.warning(f"WAL checkpoint failed: {e}")
+        logger.warning(f"WAL checkpoint failed: {e}")
     finally:
         close_db(db)
 
@@ -195,7 +197,7 @@ async def monitor_scheduler(task_manager) -> None:
                 # treat the monitor as overdue and run it immediately.
                 should_run = False
                 if not monitor.nextRun:
-                    logging.warning(
+                    logger.warning(
                         f"Monitor {monitor.directoryName} has no nextRun set — running now and computing schedule"
                     )
                     should_run = True
@@ -208,7 +210,7 @@ async def monitor_scheduler(task_manager) -> None:
                         should_run = True
 
                 if should_run:
-                    logging.info(f"Triggering scheduled monitor: {monitor.directoryName} (nextRun={monitor.nextRun})")
+                    logger.info(f"Triggering scheduled monitor: {monitor.directoryName} (nextRun={monitor.nextRun})")
                     await run_monitor(task_manager, monitor, loop)
 
             # Periodically clean up old notifications and run a WAL checkpoint
@@ -224,7 +226,7 @@ async def monitor_scheduler(task_manager) -> None:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logging.error(f"Error in monitor scheduler: {e}", exc_info=True)
+            logger.error(f"Error in monitor scheduler: {e}", exc_info=True)
             await asyncio.sleep(_POLL_INTERVAL)
 
 
@@ -251,7 +253,7 @@ def _load_video_candidates(
     all_paths: list[str] = []
     for root, _, filenames in os.walk(directory_path):
         if cancel and cancel.is_set():
-            logging.debug(f"Directory scan cancelled at {root}")
+            logger.debug(f"Directory scan cancelled at {root}")
             break
         for filename in filenames:
             if Path(filename).suffix.lower() not in video_extensions:
@@ -475,7 +477,7 @@ def _load_video_candidates(
         else:
             to_queue.append(video_path)
 
-    logging.info(
+    logger.info(
         f"_load_video_candidates: {len(to_queue)} to queue, {len(skipped_paths)} skipped "
         f"(active={len(active_ids)}, failed={len(failed_ids)}, split_done={len(split_done_ids)}, "
         f"subtitle_done={len(subtitle_done_ids)}, frame_pacing_done={len(frame_pacing_done_ids)}, "
@@ -594,7 +596,7 @@ def _has_srt_on_disk(file_path: str) -> bool:
             return True
         return False
     except Exception as e:
-        logging.warning(f"Disk check failed for {file_path}: {e} — treating as subtitle present")
+        logger.warning(f"Disk check failed for {file_path}: {e} — treating as subtitle present")
         return True
 
 
@@ -709,14 +711,14 @@ async def _fill_missing_subtitles(task_manager, monitor: DirectoryMonitor) -> tu
             actually_queued, _ = await task_manager.add_task(task)
             if actually_queued:
                 queued += 1
-                logging.info(f"fill_missing_subtitles: queued SUBTITLE task for {record.name}")
+                logger.info(f"fill_missing_subtitles: queued SUBTITLE task for {record.name}")
             else:
                 skipped += 1
         except Exception as e:
-            logging.warning(f"fill_missing_subtitles: failed to queue task for {record.path}: {e}")
+            logger.warning(f"fill_missing_subtitles: failed to queue task for {record.path}: {e}")
             skipped += 1
 
-    logging.info(f"fill_missing_subtitles: queued {queued}, skipped {skipped} for monitor {monitor.directoryName}")
+    logger.info(f"fill_missing_subtitles: queued {queued}, skipped {skipped} for monitor {monitor.directoryName}")
     return queued, skipped
 
 
@@ -751,11 +753,11 @@ async def run_monitor(task_manager, monitor, loop) -> tuple[int, int]:
                 )
             except asyncio.TimeoutError:
                 cancel_event.set()
-                logging.warning(f"Monitor {monitor.directoryName}: directory scan timed out after 45s for {task_type.value}, skipping (cancellation signalled; {_SCAN_EXECUTOR._work_queue.qsize()} items queued)")
+                logger.warning(f"Monitor {monitor.directoryName}: directory scan timed out after 45s for {task_type.value}, skipping (cancellation signalled; {_SCAN_EXECUTOR._work_queue.qsize()} items queued)")
                 continue
 
             for path_str, reason in zip(skipped_paths, skip_reasons):
-                logging.info(f"Skipping {Path(path_str).name} for {task_type.value}: {reason}")
+                logger.info(f"Skipping {Path(path_str).name} for {task_type.value}: {reason}")
 
             skipped += len(skipped_paths)
             for video_path in to_queue:
@@ -765,13 +767,13 @@ async def run_monitor(task_manager, monitor, loop) -> tuple[int, int]:
                     disabled_reason = _is_monitor_task_disabled(file.id, task_type)
                     if disabled_reason:
                         skipped += 1
-                        logging.info(f"Skipping {path.name} for {task_type.value}: {disabled_reason}")
+                        logger.info(f"Skipping {path.name} for {task_type.value}: {disabled_reason}")
                         continue
                     if task_type in (TaskType.SCENE, TaskType.SPLIT, TaskType.ALL):
                         short_video_reason = _mark_short_scene_split_completed(file.id, task_type)
                         if short_video_reason:
                             skipped += 1
-                            logging.info(f"Skipping {path.name} for {task_type.value}: {short_video_reason}")
+                            logger.info(f"Skipping {path.name} for {task_type.value}: {short_video_reason}")
                             continue
 
                     task = Task(
@@ -792,13 +794,13 @@ async def run_monitor(task_manager, monitor, loop) -> tuple[int, int]:
                         actually_queued = bool(add_task_result)
                     if actually_queued:
                         queued += 1
-                        logging.info(f"Created {task_type.value} task for {path.name} from monitor {monitor.directoryName}")
+                        logger.info(f"Created {task_type.value} task for {path.name} from monitor {monitor.directoryName}")
                     else:
                         skipped += 1
-                        logging.info(f"Skipping {path.name} for {task_type.value}: duplicate task already active")
+                        logger.info(f"Skipping {path.name} for {task_type.value}: duplicate task already active")
 
                 except Exception as e:
-                    logging.warning(f"Failed to create {task_type.value} task for {video_path} in monitor {monitor.directoryName}: {e}")
+                    logger.warning(f"Failed to create {task_type.value} task for {video_path} in monitor {monitor.directoryName}: {e}")
 
         # Second pass: queue SUBTITLE tasks for videos missing subtitles.
         # Timeout guards against per-file disk checks hanging on a slow mount
@@ -810,7 +812,7 @@ async def run_monitor(task_manager, monitor, loop) -> tuple[int, int]:
                     timeout=120.0,
                 )
             except asyncio.TimeoutError:
-                logging.warning(
+                logger.warning(
                     f"Monitor {monitor.directoryName}: fill_missing_subtitles timed out after 120s — skipping second pass"
                 )
                 missing_queued, missing_skipped = 0, 0
@@ -844,10 +846,10 @@ async def run_monitor(task_manager, monitor, loop) -> tuple[int, int]:
         )
 
         await loop.run_in_executor(None, update_directory_monitor, updated_monitor)
-        logging.info(f"Monitor {monitor.directoryName} completed: queued {queued} task(s), skipped {skipped} file(s), next run at {next_run}")
+        logger.info(f"Monitor {monitor.directoryName} completed: queued {queued} task(s), skipped {skipped} file(s), next run at {next_run}")
 
         return queued, skipped
 
     except Exception as e:
-        logging.error(f"Failed to run monitor {monitor.directoryName}: {e}", exc_info=True)
+        logger.error(f"Failed to run monitor {monitor.directoryName}: {e}", exc_info=True)
         return 0, 0

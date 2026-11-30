@@ -8,6 +8,8 @@ from ..models.models import ActressDownloadMonitor, ActressDownloadMonitorCriter
 from ..schemas.actress_download_monitor import ActressDownloadMonitorRecord
 from ..utils import utc_isoformat
 
+logger = logging.getLogger(__name__)
+
 
 def _parse_dt(value: str | None) -> datetime | None:
     if value is None:
@@ -15,7 +17,7 @@ def _parse_dt(value: str | None) -> datetime | None:
     try:
         return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
     except ValueError:
-        logging.warning("Invalid datetime string for actress download monitor: %s", value)
+        logger.warning("Invalid datetime string for actress download monitor: %s", value)
         return None
 
 

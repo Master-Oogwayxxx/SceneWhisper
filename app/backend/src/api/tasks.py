@@ -1,3 +1,9 @@
+"""HTTP endpoints for creating, inspecting, and controlling video tasks.
+
+Routes validate requests and coordinate with ``TaskManager``; queue ordering
+and execution semantics remain in the manager rather than the route layer.
+"""
+
 import asyncio
 import json
 import logging

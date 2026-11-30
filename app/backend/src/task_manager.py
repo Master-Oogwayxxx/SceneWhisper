@@ -1,3 +1,9 @@
+"""Coordinate queued video-processing tasks and worker execution.
+
+The manager owns queue state, persists task transitions, and emits progress
+events while heavy operations remain outside the FastAPI event loop.
+"""
+
 import asyncio
 import json
 import logging

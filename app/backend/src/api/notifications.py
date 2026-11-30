@@ -1,3 +1,5 @@
+"""Read notification history and expose the notification WebSocket endpoint."""
+
 import logging
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect

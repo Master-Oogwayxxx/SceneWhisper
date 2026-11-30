@@ -1,3 +1,9 @@
+"""Configure the shared SQLite engine and provide session lifecycle helpers.
+
+All API handlers and background workers use this module so connection and WAL
+settings stay consistent across request and worker threads.
+"""
+
 import logging
 import os
 import re
@@ -519,10 +525,7 @@ def _ensure_actress_favorites_column() -> None:
 def _ensure_processing_hours_windows_column() -> None:
     """Add per-day processing hour windows to settings if absent."""
     default_windows = (
-        '{"mon":{"start":2,"end":19},"tue":{"start":2,"end":19},'
-        '"wed":{"start":2,"end":19},"thu":{"start":2,"end":19},'
-        '"fri":{"start":2,"end":19},"sat":{"start":2,"end":19},'
-        '"sun":{"start":2,"end":19}}'
+        '{"mon":{"start":2,"end":19},"tue":{"start":2,"end":19},"wed":{"start":2,"end":19},"thu":{"start":2,"end":19},"fri":{"start":2,"end":19},"sat":{"start":2,"end":19},"sun":{"start":2,"end":19}}'
     )
     with engine.connect() as conn:
         cols = [row[1] for row in conn.execute(text("PRAGMA table_info(settings)")).fetchall()]
@@ -816,14 +819,16 @@ def _ensure_scraper_tables() -> None:
             conn.execute(text("ALTER TABLE scraped_videos ADD COLUMN source_url TEXT"))
             logging.info("Migrated: added source_url column to scraped_videos")
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_scraped_videos_source_url ON scraped_videos (source_url)"))
-        conn.execute(text("""
+        conn.execute(
+            text("""
             CREATE TABLE IF NOT EXISTS scraped_video_actresses (
                 scraped_video_id TEXT NOT NULL,
                 actress_id INTEGER NOT NULL,
                 created_at DATETIME NOT NULL,
                 PRIMARY KEY (scraped_video_id, actress_id)
             )
-        """))
+        """)
+        )
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_scraped_video_actresses_actress_id ON scraped_video_actresses (actress_id)"))
         for name in ("uncensored", "censored", "subtitled"):
             if name not in video_cols:
@@ -940,16 +945,10 @@ def _ensure_file_normalized_video_code_column() -> None:
         added_column = "normalized_video_code" not in columns
         if added_column:
             conn.execute(text("ALTER TABLE files ADD COLUMN normalized_video_code TEXT"))
-        conn.execute(text(
-            "CREATE INDEX IF NOT EXISTS ix_files_active_video_code "
-            "ON files (is_deleted, file_type, normalized_video_code)"
-        ))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_files_active_video_code ON files (is_deleted, file_type, normalized_video_code)"))
         if added_column:
             rows = conn.execute(text("SELECT id, name FROM files")).fetchall()
-            updates = [
-                {"file_id": file_id, "video_code": extract_normalized_video_code(name)}
-                for file_id, name in rows
-            ]
+            updates = [{"file_id": file_id, "video_code": extract_normalized_video_code(name)} for file_id, name in rows]
             if updates:
                 conn.execute(
                     text("UPDATE files SET normalized_video_code = :video_code WHERE id = :file_id"),
@@ -1043,12 +1042,12 @@ def close_db(db: Session):
 
 
 from .actress_download_monitor import ActressDownloadMonitorRecord as _adm  # noqa: E402, F401
-from .download_queue import DownloadQueueRecord as _dq  # noqa: E402, F401
-from .frame_pacing_analysis import FramePacingAnalysisRunRecord as _frame_pacing_analysis  # noqa: E402, F401
 
 # Register notification table with Base (imported after Base is defined)
 from .actress_work_state import ActressWorkStateRecord as _actress_work_state  # noqa: E402, F401
 from .deleted_file import DeletedFileRecord as _deleted_file  # noqa: E402, F401
+from .download_queue import DownloadQueueRecord as _dq  # noqa: E402, F401
+from .frame_pacing_analysis import FramePacingAnalysisRunRecord as _frame_pacing_analysis  # noqa: E402, F401
 from .log import LogRecord as _log  # noqa: E402, F401
 from .notification import NotificationRecord as _  # noqa: E402, F401
 from .scraper import ScrapedVideoRecord as _scraped_video  # noqa: E402, F401

@@ -1,3 +1,5 @@
+"""Compute missing file hashes in a cancellable background loop."""
+
 import asyncio
 import hashlib
 import logging

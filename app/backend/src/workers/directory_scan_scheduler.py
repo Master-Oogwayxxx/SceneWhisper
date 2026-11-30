@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+"""Schedule configured directory scans and coordinate retry behavior."""
+
 import asyncio
 import json
 import logging

@@ -1,3 +1,5 @@
+"""Poll directory monitors and enqueue work for detected file changes."""
+
 import asyncio
 import json
 import logging

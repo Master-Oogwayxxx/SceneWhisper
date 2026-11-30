@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+"""Process queued torrent/download items independently of API requests."""
+
 import asyncio
 import logging
 import random

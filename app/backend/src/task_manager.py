@@ -15,8 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict
 
-from .crud.directory import Directory
 from .crud.deleted_file import record_deleted_file
+from .crud.directory import Directory
 from .crud.file import File as FileCRUD
 from .crud.scene import Scene as SceneCRUD
 from .crud.setting import get_settings
@@ -88,11 +88,7 @@ def _processing_allowed_now(settings, now: datetime) -> bool:
 
     previous_day = (today - 1) % 7
     previous_start, previous_end = _processing_window_for_day(settings, previous_day)
-    return (
-        day_flags[previous_day]
-        and previous_start > previous_end
-        and current_hour <= previous_end
-    )
+    return day_flags[previous_day] and previous_start > previous_end and current_hour <= previous_end
 
 
 _STAGE_LABELS: dict[ProcessingStage, str] = {
@@ -182,9 +178,7 @@ class TaskManager:
         """Reserve a detector slot before exposing a task as processing."""
         effective_limit = max(1, min(3, int(limit or 1)))
         async with self._scene_detection_condition:
-            await self._scene_detection_condition.wait_for(
-                lambda: self._active_scene_detections < effective_limit
-            )
+            await self._scene_detection_condition.wait_for(lambda: self._active_scene_detections < effective_limit)
             self._active_scene_detections += 1
 
     async def _release_scene_detection_slot(self) -> None:
@@ -467,7 +461,12 @@ class TaskManager:
             logger.error(f"[unpause_all] Error unpausing all tasks: {e}")
 
     async def reorder_queue(self, task_ids: list[str], position: str) -> None:
-        """Move specified queued task IDs to the top or bottom of the in-memory queue."""
+        """Move specified queued task IDs to the top or bottom of the in-memory queue.
+
+        Queue entries are ``(priority_rank, insertion_time, task_id)`` tuples.
+        The queue is drained and rebuilt because ``PriorityQueue`` has no
+        operation for changing an item already waiting in the heap.
+        """
         try:
             all_entries: list[tuple] = []
             while True:
@@ -712,10 +711,7 @@ class TaskManager:
                 if not overwrite_original and task.file:
                     file_crud.set_parent_for_file(synced_record.id, task.file.id)
 
-                logger.info(
-                    f"[Task {task.id}] Registered NVENC output: {output_path} "
-                    f"(overwrite_original={overwrite_original}, duration={metadata.get('duration')}, codec={metadata.get('codec')})"
-                )
+                logger.info(f"[Task {task.id}] Registered NVENC output: {output_path} (overwrite_original={overwrite_original}, duration={metadata.get('duration')}, codec={metadata.get('codec')})")
             finally:
                 close_db(db)
         except Exception as e:
@@ -782,7 +778,13 @@ class TaskManager:
             return "unknown_directory"
 
     async def update_task_progress(self, task_id: str, progress: float, stage: ProcessingStage):
-        """Update task progress for the given stage."""
+        """Update in-memory progress and persist only meaningful changes.
+
+        Processor callbacks can report progress much faster than the database
+        needs to be written.  The interval/delta gate keeps the UI responsive
+        while preventing high-frequency video callbacks from overwhelming the
+        database executor. Stage changes and terminal progress are always saved.
+        """
         if task_id in self.tasks_db:
             loop = asyncio.get_running_loop()
             task = self.tasks_db[task_id]
@@ -832,7 +834,12 @@ class TaskManager:
                     self._persisted_progress.pop(task_id, None)
 
     async def _watchdog_loop(self):
-        """Periodically auto-cancel tasks that time out or stall."""
+        """Periodically auto-cancel tasks that time out or stall.
+
+        A timeout measures elapsed time in the current stage; a stall compares
+        stage-specific progress snapshots. This distinction matters because
+        ``elapsedSeconds`` continues increasing during a healthy but slow task.
+        """
         while True:
             await asyncio.sleep(60)
             try:
@@ -910,7 +917,12 @@ class TaskManager:
             return len(priority_order)
 
     async def _enqueue_with_priority(self, task_id: str, *, persist_positions: bool = True) -> None:
-        """Put task_id into the priority queue with rank derived from current settings."""
+        """Put ``task_id`` into the queue using the current type-priority setting.
+
+        The monotonic timestamp is the stable tie-breaker for tasks with the
+        same rank. Queue positions are persisted separately for API display;
+        they are not used to decide which heap entry executes next.
+        """
         loop = asyncio.get_running_loop()
         settings = await loop.run_in_executor(_TASK_DB_EXECUTOR, get_settings)
         raw = settings.task_type_priority
@@ -957,10 +969,7 @@ class TaskManager:
 
         if existing_task.status == TaskStatus.PAUSED:
             title = "Paused task already exists"
-            message = (
-                f"'{file_name}' already has a paused {task_type} task. "
-                "Unpause it to resume processing."
-            )
+            message = f"'{file_name}' already has a paused {task_type} task. Unpause it to resume processing."
         elif existing_task.status == TaskStatus.QUEUED:
             title = "Task already queued"
             message = f"'{file_name}' already has a queued {task_type} task."
@@ -969,10 +978,7 @@ class TaskManager:
             message = f"'{file_name}' is already being processed ({task_type})."
         else:
             title = "Task already exists"
-            message = (
-                f"'{file_name}' already has an active {task_type} task "
-                f"({existing_task.status.value})."
-            )
+            message = f"'{file_name}' already has an active {task_type} task ({existing_task.status.value})."
 
         await self._emit_notification_tracked(
             NotificationType.TASK_ALREADY_EXISTS,
@@ -1007,12 +1013,14 @@ class TaskManager:
             was newly queued. When False, ``existing_task`` is the active
             duplicate, or None when the request was rejected before persistence.
         """
+        # Persistence is intentionally performed before adding to the in-memory
+        # queue. A duplicate response must return the existing database task;
+        # queueing the caller's new ID would create an unpersisted "phantom"
+        # task whose later progress updates could never be saved.
         logger.info(f"[add_task] Adding task {task.id} to queue (type={task.type})")
 
         if task.file and task.file.size <= 0:
-            logger.info(
-                f"[add_task] Skipping task {task.id} for empty file {task.file.name} (size={task.file.size})"
-            )
+            logger.info(f"[add_task] Skipping task {task.id} for empty file {task.file.name} (size={task.file.size})")
             await self._emit_empty_file_notification(task)
             return False, None
 
@@ -1058,8 +1066,15 @@ class TaskManager:
         return True, None
 
     async def task_processor(self):
-        """Background task processor"""
+        """Continuously consume queued tasks and hand them to ``process_video``.
+
+        Every successful ``get()`` has exactly one matching ``task_done()``.
+        Tasks that cannot run yet (pause or processing-hours restrictions) are
+        put back before acknowledging the old queue entry, so they remain
+        visible and are not lost while the processor waits for settings/time.
+        """
         loop = asyncio.get_running_loop()
+
         while True:
             task_id: str | None = None
             try:
@@ -1171,6 +1186,9 @@ class TaskManager:
                     logger.info(f"[task_processor] process_video task cancelled for {task_id}")
                 finally:
                     self._processing_tasks.pop(task_id, None)
+                    # A cancelled process_video may still have executor work in
+                    # flight, but its asyncio wrapper is complete and the queue
+                    # entry can now be acknowledged.
                     self.task_queue.task_done()
                     self._refresh_processing_state()
                 logger.info(f"[task_processor] Completed process_video for task {task_id}")
@@ -1198,10 +1216,27 @@ class TaskManager:
                 await asyncio.sleep(1)
 
     async def process_video(self, task_id: str):
-        """Process a single video"""
+        """Process one task through its selected pipeline stages.
+
+        Blocking media work runs in executors or processor helpers so the event
+        loop can continue serving API/WebSocket traffic. This method owns the
+        terminal state transition, partial-output cleanup, notifications, and
+        release of the shared downstream/detector concurrency controls.
+        """
         from scenedetect import FrameTimecode
 
-        from .processor import SplitVideoFfmpegError, detect_scenes, generate_subtitles, merge_subtitles, merge_videos, normalize_nvenc_frame_pacing, reencode_video, remux_video, save_subtitles, split_video
+        from .processor import (
+            SplitVideoFfmpegError,
+            detect_scenes,
+            generate_subtitles,
+            merge_subtitles,
+            merge_videos,
+            normalize_nvenc_frame_pacing,
+            reencode_video,
+            remux_video,
+            save_subtitles,
+            split_video,
+        )
 
         loop = asyncio.get_running_loop()
         created_files: list[Path] = []
@@ -1209,6 +1244,9 @@ class TaskManager:
         downstream_lock_acquired = False
         scene_detection_slot_acquired = False
 
+        # Pause/cancel can race with dequeueing. Re-check before touching the
+        # source file so a task paused between queue selection and execution
+        # does not start a new media operation.
         # Check if task was paused during processing
         if task_id in self._paused_tasks:
             self._paused_tasks.discard(task_id)
@@ -1257,13 +1295,15 @@ class TaskManager:
             settings = await loop.run_in_executor(_TASK_DB_EXECUTOR, get_settings)
 
             if task.type != TaskType.SCENE:
+                # Downstream media operations share resources and must run one at a time;
+                # pure scene-detection tasks use the separate bounded slot below.
                 await self._downstream_processing_lock.acquire()
                 downstream_lock_acquired = True
 
             if task.type in (TaskType.SCENE, TaskType.SPLIT, TaskType.ALL):
-                await self._acquire_scene_detection_slot(
-                    getattr(settings, "scene_detection_concurrency", 1)
-                )
+                # SPLIT and ALL perform scene detection before their downstream work, so
+                # they also consume a detector slot while the configured limit is reached.
+                await self._acquire_scene_detection_slot(getattr(settings, "scene_detection_concurrency", 1))
                 scene_detection_slot_acquired = True
 
             cancel_event = threading.Event()
@@ -1718,9 +1758,7 @@ class TaskManager:
                 split_min_duration = getattr(settings, "split_min_video_duration_seconds", 0) or 0
                 video_duration = _parse_duration_seconds(task.file.duration if task.file else None)
                 if split_min_duration > 0 and video_duration is not None and video_duration < split_min_duration:
-                    raise ValueError(
-                        f"Video duration {video_duration:.0f}s is below the split threshold of {split_min_duration}s"
-                    )
+                    raise ValueError(f"Video duration {video_duration:.0f}s is below the split threshold of {split_min_duration}s")
 
                 logger.info(f"[Task {task_id}] Starting video splitting for: {task.file.path}")
 

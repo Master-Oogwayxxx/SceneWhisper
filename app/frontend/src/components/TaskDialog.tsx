@@ -349,6 +349,11 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
             nvenc_overwrite_original: nvencOverwriteOriginal,
         }));
 
+        // The server may scan large directories before accepting a task; keep the
+        // submission visible in a toast after closing the dialog immediately.
+        const progressToast = toast.loading(`Adding ${taskData.length} task${taskData.length === 1 ? '' : 's'} to the queue...`);
+        onOpenChange(false);
+
         let createdCount = 0;
         let skippedCount = 0;
         const failedFiles: string[] = [];
@@ -358,7 +363,7 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
           try {
             response = await onCreateTasks(taskData);
           } catch {
-            toast.error('Failed to submit the task batch. Please try again.');
+            toast.error('Failed to submit the task batch. Please try again.', { id: progressToast });
             return;
           }
           createdCount = response.results.filter(result => !result.duplicate && result.tasks.length > 0).length;
@@ -378,15 +383,15 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
         if (failedFiles.length > 0) {
           toast.error(
             `${createdCount} task${createdCount === 1 ? '' : 's'} added; ${failedFiles.length} failed: ${failedFiles.join(', ')}`,
+            { id: progressToast },
           );
         } else {
           toast.success(
             `${createdCount} task${createdCount === 1 ? '' : 's'} created${skippedCount ? `; ${skippedCount} skipped` : ''}`,
+            { id: progressToast },
           );
         }
 
-        // Closing must not wait for cache refresh/invalidation callbacks.
-        onOpenChange(false);
         await onTaskCreated?.();
       }
     } finally {

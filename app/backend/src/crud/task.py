@@ -53,7 +53,8 @@ def _task_priority_order_clause():
         "analyze_frame_pacing", "nvenc_frame_pacing", "remux",
     ]
     priority_order = priority_order or default_order
-    ranks = {task_type: rank for rank, task_type in enumerate(priority_order)}
+    # SQLEnum persists member names (SPLIT), while settings use values (split).
+    ranks = {TaskType(task_type).name: rank for rank, task_type in enumerate(priority_order) if task_type in TaskType._value2member_map_}
     return case(
         ranks,
         value=TaskRecord.type,

@@ -959,6 +959,8 @@ class TaskManager:
         for _, t, task_id in entries:
             rank = self._rank_for_task(task_id, priority_order)
             await self.task_queue.put((rank, t, task_id))
+        # Keep stored positions aligned with the heap after a settings change.
+        await self._persist_queue_positions()
         logger.info(f"[rerank_queue] Re-ranked {len(entries)} queued tasks")
 
     async def _emit_duplicate_task_notification(self, existing_task: Task) -> None:
@@ -1336,10 +1338,18 @@ class TaskManager:
                         import json as json_module
 
                         latest_analysis: FramePacingAnalysis | None = None
+
+                        # This synchronous loop runs in a worker thread (e.g., via asyncio.run_in_executor)
+                        # so blocking I/O from the stream doesn't freeze the main asyncio event loop.
                         for raw_event in _stream_frame_pacing_analysis(task.file.id):
                             event = json_module.loads(raw_event.decode("utf-8"))
                             if event.get("event") == "progress":
                                 progress = float(event.get("progress") or 0)
+
+                                # asyncio event loops are not thread-safe. Schedule the async progress
+                                # update onto the main event loop from this worker thread, then block
+                                # this thread with .result() until the update finishes so updates stay
+                                # ordered and any exceptions propagate back here.
                                 asyncio.run_coroutine_threadsafe(
                                     self.update_task_progress(task_id, progress, ProcessingStage.VIDEO_FRAME_PACING_ANALYSIS),
                                     loop,

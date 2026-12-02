@@ -2,6 +2,9 @@ import asyncio
 import json
 import pytest
 from unittest.mock import MagicMock, patch
+from sqlalchemy import create_engine, literal, select
+
+from src.crud.task import _task_priority_order_clause
 
 from src.models.models import Task, TaskStatus, TaskType
 from src.task_manager import TaskManager
@@ -110,6 +113,20 @@ async def test_rerank_queue_reorders_by_new_order():
         await tm._enqueue_with_priority("scene1")
     # Now rerank with scene first
     reversed_order = ["scene", "split", "subtitle", "merge", "all"]
-    await tm.rerank_queue(reversed_order)
+    with patch("src.task_manager.bulk_update_queue_positions") as update_positions:
+        await tm.rerank_queue(reversed_order)
+    update_positions.assert_called_once_with(["scene1", "all1"])
     first = tm.task_queue.get_nowait()
     assert first[2] == "scene1"
+
+
+def test_queued_query_ranks_stored_enum_names():
+    with patch("src.crud.task.get_settings", return_value=_make_settings(["split", "scene", "all"])):
+        clause = _task_priority_order_clause()
+    # SQLAlchemy's enum column stores names; evaluate the same CASE against stored values.
+    engine = create_engine("sqlite://")
+    with engine.connect() as connection:
+        for task_type, expected in ((TaskType.SPLIT, 0), (TaskType.SCENE, 1), (TaskType.ALL, 2)):
+            expression = clause._clone()
+            expression.value = literal(task_type.name)
+            assert connection.execute(select(expression)).scalar_one() == expected

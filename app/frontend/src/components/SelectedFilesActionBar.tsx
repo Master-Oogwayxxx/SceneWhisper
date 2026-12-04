@@ -537,16 +537,32 @@ export function SelectedFilesActionBar({
                                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                 disabled={!deleteFromDisk && !deleteFromDatabase}
                                 onClick={async () => {
-                                    try {
-                                        await Promise.all(selectedFiles.map((file) => fileApi.deleteFile(file.id, { deleteFromDisk, deleteFromDatabase })));
-                                        toast.success(`Deleted ${selectedFiles.length} file${selectedFiles.length > 1 ? 's' : ''}`);
-                                        if (deleteFromDatabase) {
-                                            setSelectedFiles([]);
+                                    const deletedIds = new Set<string>();
+                                    const failures: string[] = [];
+
+                                    // Each delete commits to the same database; serialize requests to avoid write contention.
+                                    for (const file of selectedFiles) {
+                                        try {
+                                            await fileApi.deleteFile(file.id, { deleteFromDisk, deleteFromDatabase });
+                                            deletedIds.add(file.id);
+                                        } catch (error) {
+                                            failures.push(`${file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
                                         }
+                                    }
+
+                                    if (deleteFromDatabase && deletedIds.size > 0) {
+                                        setSelectedFiles((current) => current.filter((file) => !deletedIds.has(file.id)));
+                                    }
+                                    if (deletedIds.size > 0) {
                                         queryClient.invalidateQueries({ queryKey: ['files'] });
                                         queryClient.invalidateQueries({ queryKey: ['files-grouped'] });
-                                    } catch {
-                                        toast.error('Failed to delete selected files');
+                                    }
+                                    if (failures.length > 0) {
+                                        toast.error(`Failed to delete ${failures.length} file${failures.length === 1 ? '' : 's'}`, {
+                                            description: failures.slice(0, 3).join('; '),
+                                        });
+                                    } else {
+                                        toast.success(`Deleted ${deletedIds.size} file${deletedIds.size === 1 ? '' : 's'}`);
                                     }
                                 }}
                             >

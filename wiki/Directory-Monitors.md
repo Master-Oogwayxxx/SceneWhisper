@@ -22,11 +22,7 @@ When `All` is used, SceneWhisper expands it into the standard split and subtitle
 
 ## Split Scope
 
-Split-related monitors can target:
-
-- Both censored and uncensored videos
-- Uncensored videos only
-- Censored videos only
+Split-related monitors can target all videos or filter by content classification.
 
 ## Subtitle Fill
 

@@ -19,7 +19,7 @@ Use search and filters to narrow large libraries. Available filters include:
 - Queue disabled, split disabled, or subtitle disabled
 - Number-suffix checks
 - New video checks
-- Content tags such as censored, uncensored, and subtitled
+- Content tags and subtitle status
 - Resolution buckets, including `480p and below`
 - File size comparisons
 

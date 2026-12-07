@@ -16,7 +16,7 @@ Use Actions for library maintenance:
 - Export the SQLite database
 - Clear app torrent data
 
-Clearing app torrent data removes app records for torrents, files, tasks, queue items, notifications, and logs. It does not change the R18 dump database.
+Clearing app torrent data removes app records for torrents, files, tasks, queue items, notifications, and logs. It does not change the imported metadata database.
 
 ## App Behavior
 

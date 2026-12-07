@@ -1,6 +1,6 @@
-# Performer Metadata
+# Actresses and R18
 
-The Actresses tab displays imported performer and video metadata.
+The Actresses tab is built around imported R18 actress and work metadata.
 
 ## Actress List
 
@@ -8,7 +8,7 @@ Use the actress list to browse imported actresses, favorite entries, and open de
 
 ## Display Aliases
 
-SceneWhisper can show browser-local custom display aliases for performers. These aliases affect labels in the UI but do not change imported metadata.
+SceneWhisper can show browser-local custom display aliases for actresses. These aliases affect labels in the UI but do not change imported R18 data.
 
 ## Works
 
@@ -19,7 +19,7 @@ An actress detail view can show works with metadata such as:
 - Release date
 - Cover image
 - Local file state
-- Content classification, subtitle, and resolution flags
+- Censored, uncensored, subtitled, and resolution flags
 
 ## Local File State
 
@@ -40,4 +40,4 @@ Download queue behavior can be controlled with:
 
 Actress download monitors can periodically check selected actress criteria and queue matching downloads.
 
-Criteria can include search text, sort order, local file state, content classification and subtitle flags, resolution, and release year.
+Criteria can include search text, sort order, local file state, censored/uncensored/subtitled flags, resolution, and release year.

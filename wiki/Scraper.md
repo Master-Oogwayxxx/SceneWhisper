@@ -18,7 +18,13 @@ Sources can be run manually or scheduled hourly, daily, or weekly.
 
 ## Scraper Templates
 
-Settings includes scraper website templates. Use the `{actress_name}` placeholder in a website URL to create sources for different performers.
+Settings includes scraper website templates. Templates use `{actress_name}` in the URL so sources can be created consistently for different names.
+
+The default template is:
+
+```text
+https://javplayer.org/model/{actress_name}
+```
 
 ## Scraped Videos
 
@@ -27,7 +33,7 @@ Scraped video entries can include:
 - Video code
 - Title
 - URL
-- Content classification and subtitle flags
+- Censored, uncensored, and subtitled flags
 - Opened state
 - Local file existence
 - First seen and last scraped timestamps

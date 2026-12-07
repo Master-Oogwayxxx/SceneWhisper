@@ -1,16 +1,16 @@
 # SceneWhisper
 
-SceneWhisper is a self-hosted video processing app for local video
+SceneWhisper is a self-hosted video processing app for local and JAV video
 libraries.
 It combines a React web UI, a FastAPI worker/API, ffmpeg processing, scene
 detection, subtitle tooling, and optional NVIDIA GPU acceleration.
 
 ## Features
 
-- Scan local video libraries and track processed files.
+- Scan local and JAV video libraries and track processed files.
 - Run scene detection, video splitting, subtitle generation, and subtitle cleanup
   workflows.
-- Organize video collections with browser-based library management and metadata
+- Organize JAV collections with browser-based library management and metadata
   workflows.
 - Manage processing tasks, queue state, logs, deleted file history, and runtime
   settings from the browser UI.
@@ -39,7 +39,7 @@ Default template values:
 | Setting                | Default                                                                 | Purpose                                    |
 | ---------------------- | ----------------------------------------------------------------------- | ------------------------------------------ |
 | Web UI Port            | `5175`                                                                  | Browser interface                          |
-| Video Library          | `/mnt/user/videos` -> `/videos`                                         | Local videos to scan and process           |
+| Video Library          | `/mnt/user/videos` -> `/videos`                                         | Local/JAV videos to scan and process       |
 | App Data               | `/mnt/user/appdata/scenewhisper/data` -> `/data`                        | Database, logs, and runtime state          |
 | Hugging Face Cache     | `/mnt/user/appdata/scenewhisper/hf-cache` -> `/root/.cache/huggingface` | Model cache                                |
 | Timezone               | `America/Los_Angeles`                                                   | Container timezone                         |
@@ -89,7 +89,7 @@ The Compose file uses these default host paths:
 
 | Host path                                                         | Container path             | Purpose                  |
 | ----------------------------------------------------------------- | -------------------------- | ------------------------ |
-| `/mnt/user/videos`                                                | `/videos`                  | Local video library      |
+| `/mnt/user/videos`                                                | `/videos`                  | Local/JAV video library  |
 | `/mnt/user/appdata/docker-compose-projects/SceneWhisper/data`     | `/data`                    | Runtime app data         |
 | `/mnt/user/appdata/docker-compose-projects/SceneWhisper/hf-cache` | `/root/.cache/huggingface` | Hugging Face model cache |
 

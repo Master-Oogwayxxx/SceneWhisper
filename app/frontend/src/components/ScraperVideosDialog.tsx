@@ -152,6 +152,17 @@ export function ScraperVideosDialog({
 }: ScraperVideosDialogProps) {
   const { settings } = useSettings()
   const linkedVideos = videos.filter((video) => video.url && videoMatchesFilters(video, filters))
+  const uniqueLinkedVideos = useMemo(() => {
+    const seenCodes = new Set<string>()
+
+    // Multiple scraper sources can store the same code; external targets should only open it once.
+    return linkedVideos.filter((video) => {
+      const codeKey = video.videoCode.trim().toLowerCase()
+      if (seenCodes.has(codeKey)) return false
+      seenCodes.add(codeKey)
+      return true
+    })
+  }, [linkedVideos])
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
   const [isRefreshSpinning, setIsRefreshSpinning] = useState(false)
   const [expandedTitles, setExpandedTitles] = useState<Record<string, boolean>>({})
@@ -222,9 +233,9 @@ export function ScraperVideosDialog({
   }
 
   const openSelectedExternalTargets = async () => {
-    if (linkedVideos.length === 0 || (selectedExternalTargets.length === 0 && !includeOriginalUrl)) return
+    if (uniqueLinkedVideos.length === 0 || (selectedExternalTargets.length === 0 && !includeOriginalUrl)) return
 
-    const linksByVideo = linkedVideos.map((video) => [
+    const linksByVideo = uniqueLinkedVideos.map((video) => [
       ...selectedExternalTargets.map((target) => buildExternalVideoTargetUrl(target, video.videoCode)),
       ...(includeOriginalUrl && video.url ? [video.url] : []),
     ])
@@ -240,6 +251,7 @@ export function ScraperVideosDialog({
       if (openedTabs[index]) openedTabs[index].location.href = links[index]
       if (index < links.length - 1) await new Promise((resolve) => window.setTimeout(resolve, EXTERNAL_LINK_DELAY_MS))
     }
+    // Mark every matching source record, even though only one tab was opened per code.
     void markVideosOpened(linkedVideos.map((video) => video.id))
     const openedCount = openedTabs.filter(Boolean).length
     if (openedCount < links.length) toast.warning(`Opened ${openedCount} of ${links.length} selected site links.`)

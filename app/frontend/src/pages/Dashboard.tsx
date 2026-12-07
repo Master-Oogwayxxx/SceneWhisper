@@ -418,7 +418,7 @@ export const Dashboard = ({ tab, setTab, statsMinimized, highlightedTaskId, high
   }
 
   const handleBulkRerunTasks = async (tasks: Task[]): Promise<void> => {
-    let succeeded = 0;
+    const newTasks: Task[] = [];
     for (const task of tasks) {
       const overwriteFlags = computeRerunOverwriteFlags(task);
       const newTask: Task = {
@@ -430,16 +430,26 @@ export const Dashboard = ({ tab, setTab, statsMinimized, highlightedTaskId, high
       };
       try {
         await deleteTaskMutation.mutateAsync(task.id);
-        const response = await taskApi.addTaskVideo(newTask);
-        if (!response.duplicate) {
-          succeeded++;
-        }
+        newTasks.push(newTask);
       } catch {
         toast.error(`Failed to requeue: ${task.file?.name ?? task.id}`);
       }
     }
-    if (succeeded > 0) {
-      toast.success(`${succeeded} task${succeeded > 1 ? 's' : ''} requeued`);
+    if (newTasks.length === 0) return;
+
+    try {
+      // The bulk endpoint persists queue positions once for the whole selection.
+      const response = await taskApi.addTaskVideos(newTasks);
+      const succeeded = response.results.filter(result => !result.duplicate).length;
+      for (const failure of response.failures) {
+        toast.error(`Failed to requeue: ${failure.file_name} (${failure.detail})`);
+      }
+      if (succeeded > 0) {
+        toast.success(`${succeeded} task${succeeded > 1 ? 's' : ''} requeued`);
+      }
+    } catch {
+      toast.error('Failed to requeue tasks');
+    } finally {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['stats'] });
     }

@@ -902,7 +902,7 @@ export function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => { if (!next && isBusy) return; onOpenChange(next) }}>
-        <DialogContent className={`flex flex-col overflow-hidden h-[100dvh] max-h-[100dvh] w-screen max-w-none rounded-none sm:h-auto sm:max-h-[95vh] sm:w-full sm:rounded-lg ${isExpanded ? 'sm:max-w-4xl' : 'sm:max-w-xl'}`}>
+        <DialogContent expandable={false} className={`flex flex-col overflow-hidden h-[100dvh] max-h-[100dvh] w-screen max-w-none rounded-none sm:h-auto sm:max-h-[95vh] sm:w-full sm:rounded-lg ${isExpanded ? 'sm:max-w-4xl' : 'sm:max-w-xl'}`}>
           <DialogHeader className="flex flex-row items-center">
             <DialogTitle className="text-base sm:text-lg">Settings</DialogTitle>
             <Button

@@ -975,7 +975,7 @@ export const SceneViewerModal = ({ file, isOpen, onClose }: SceneViewerModalProp
         onClose();
       }
     }}>
-      <DialogContent aria-describedby={undefined} className={isFullscreen
+      <DialogContent expandable={false} aria-describedby={undefined} className={isFullscreen
         ? "!h-[100dvh] !max-h-[100dvh] !w-screen !max-w-none rounded-none sm:!rounded-none flex flex-col"
         : "max-w-3xl min-h-[95vh] max-h-[95vh] flex flex-col"
       }>

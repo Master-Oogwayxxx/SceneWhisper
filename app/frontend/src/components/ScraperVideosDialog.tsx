@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, ExternalLink, Filter, Maximize2, Minimize2, RefreshCw, Search, SortAsc } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, ExternalLink, Filter, RefreshCw, Search, SortAsc } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
@@ -164,7 +164,6 @@ export function ScraperVideosDialog({
     })
   }, [linkedVideos])
   const [isFilterDialogOpen, setIsFilterDialogOpen] = useState(false)
-  const [isExpanded, setIsExpanded] = useState(false)
   const [isRefreshSpinning, setIsRefreshSpinning] = useState(false)
   const [expandedTitles, setExpandedTitles] = useState<Record<string, boolean>>({})
   const [selectedExternalTargetKeys, setSelectedExternalTargetKeys] = useState<Set<string>>(() => new Set())
@@ -273,21 +272,10 @@ export function ScraperVideosDialog({
         onOpenChange(nextOpen)
         if (!nextOpen) setIsFilterDialogOpen(false)
       }}>
-        <DialogContent className={`grid-rows-[auto_auto_minmax(0,1fr)_auto] ${isExpanded ? 'h-[100dvh] max-h-[100dvh] w-screen max-w-none rounded-none' : 'max-w-5xl max-h-[95vh]'}`}>
+        <DialogContent className="grid-rows-[auto_auto_minmax(0,1fr)_auto] max-w-5xl max-h-[95vh]">
           <DialogHeader>
             <DialogTitle>{source?.name ?? 'Scraped Videos'}</DialogTitle>
             <DialogDescription>Stored videos from this scraper.</DialogDescription>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-12 top-2.5 h-4 w-4 p-0"
-              onClick={() => setIsExpanded((value) => !value)}
-              aria-label={isExpanded ? 'Reduce dialog size' : 'Enlarge dialog'}
-              title={isExpanded ? 'Reduce dialog size' : 'Enlarge dialog'}
-            >
-              {isExpanded ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
-            </Button>
           </DialogHeader>
           <div className="flex items-center gap-2">
             <div className="inline-flex rounded-md shadow-sm">

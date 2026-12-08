@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, Maximize2, Minimize2, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { cva, VariantProps } from "class-variance-authority";
@@ -41,11 +41,16 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> &
+  VariantProps<typeof dialogVariants> & { expandable?: boolean };
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> &
-  VariantProps<typeof dialogVariants>
->(({ className, children, variant, ...props }, ref) => (
+  DialogContentProps
+>(({ className, children, variant, expandable = true, ...props }, ref) => {
+  const [expanded, setExpanded] = React.useState(false);
+
+  return (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -54,18 +59,32 @@ const DialogContent = React.forwardRef<
         "fixed left-[50%] top-[50%] z-50 grid max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-xl translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto border bg-background px-4 pb-5 pt-10 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:w-full sm:rounded-lg sm:px-6 sm:pb-6",
         dialogVariants({ variant }),
         className,
+        // Apply the expanded dimensions last so a dialog's normal width and height do not win.
+        expanded && "!h-[100dvh] !max-h-[100dvh] !w-screen !max-w-none !rounded-none sm:!rounded-none",
       )}
       onOpenAutoFocus={(e) => e.preventDefault()}
       {...props}
     >
       {children}
+      {expandable && (
+        <button
+          type="button"
+          className="absolute right-12 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring disabled:pointer-events-none"
+          onClick={() => setExpanded((value) => !value)}
+          aria-label={expanded ? "Reduce dialog size" : "Enlarge dialog"}
+          title={expanded ? "Reduce dialog size" : "Enlarge dialog"}
+        >
+          {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+        </button>
+      )}
       <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity data-[state=open]:bg-accent data-[state=open]:text-muted-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring focus:ring-offset-0 disabled:pointer-events-none">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-));
+  );
+});
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 interface DialogWarningProps extends React.HTMLAttributes<HTMLDivElement> {

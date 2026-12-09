@@ -78,10 +78,14 @@ export function HtmlPageVideoCheckTool({ onBack }: HtmlPageVideoCheckToolProps) 
 
   const existingCount = items.filter((item) => item.fileExists).length
   const deletedCount = items.filter((item) => item.matchedFiles.some((file) => file.is_deleted)).length
+  // Deleted rows are a separate status even if stale file metadata still marks one as present.
+  const missingCount = items.filter(
+    (item) => !item.fileExists && !item.matchedFiles.some((file) => file.is_deleted)
+  ).length
   const statusCounts = {
     all: items.length,
     exists: hasChecked ? existingCount : 0,
-    missing: hasChecked ? items.length - existingCount - deletedCount : 0,
+    missing: hasChecked ? missingCount : 0,
     deleted: hasChecked ? deletedCount : 0,
   }
   const visibleRowIds = useMemo(() => filteredItems.map(pageRowId), [filteredItems])

@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, literal, select
 from src.crud.task import _task_priority_order_clause
 
 from src.models.models import Task, TaskStatus, TaskType
-from src.task_manager import TaskManager
+from src.task_manager import TaskManager, _normalize_priority_order
 
 
 DEFAULT_ORDER = ["all", "merge", "subtitle", "split", "scene", "nvenc_frame_pacing"]
@@ -27,6 +27,10 @@ def _make_settings(order=None):
     s = MagicMock()
     s.task_type_priority = json.dumps(order or DEFAULT_ORDER)
     return s
+
+
+def test_priority_order_normalizes_legacy_enum_names():
+    assert _normalize_priority_order('["SPLIT", "SCENE"]')[:2] == ["split", "scene"]
 
 
 @pytest.mark.asyncio

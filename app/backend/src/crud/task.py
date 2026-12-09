@@ -39,22 +39,31 @@ def _duration_to_seconds(duration: str | int | float | None) -> float | None:
 def _task_priority_order_clause():
     """Return the configured task-type priority expression for queue queries."""
     settings = get_settings()
-    raw_priority = settings.task_type_priority
-    try:
-        priority_order = json.loads(raw_priority) if raw_priority else []
-    except (TypeError, json.JSONDecodeError):
-        priority_order = []
-
-    if not isinstance(priority_order, list):
-        priority_order = []
-
     default_order = [
         "all", "merge", "subtitle", "split", "scene",
         "analyze_frame_pacing", "nvenc_frame_pacing", "remux",
     ]
+    raw_priority = settings.task_type_priority
+    try:
+        values = json.loads(raw_priority) if isinstance(raw_priority, str) and raw_priority else raw_priority
+    except (TypeError, ValueError, json.JSONDecodeError):
+        values = None
+    priority_order: list[str] = []
+    for value in values if isinstance(values, list) else []:
+        if not isinstance(value, str):
+            continue
+        try:
+            task_type = TaskType(value.lower())
+        except ValueError:
+            try:
+                task_type = TaskType[value.upper()]
+            except KeyError:
+                continue
+        if task_type.value not in priority_order:
+            priority_order.append(task_type.value)
     priority_order = priority_order or default_order
     # SQLEnum persists member names (SPLIT), while settings use values (split).
-    ranks = {TaskType(task_type).name: rank for rank, task_type in enumerate(priority_order) if task_type in TaskType._value2member_map_}
+    ranks = {TaskType(task_type).name: rank for rank, task_type in enumerate(priority_order)}
     return case(
         ranks,
         value=TaskRecord.type,

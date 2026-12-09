@@ -51,6 +51,39 @@ _DEFAULT_PRIORITY_ORDER = [
 ]
 
 
+def _normalize_priority_order(raw_priority) -> list[str]:
+    """Return task-type values in the canonical form used by ``TaskType``.
+
+    Settings written by older clients may contain enum member names (for
+    example ``SPLIT``), while the current API writes enum values (``split``).
+    Normalizing both forms keeps execution priority consistent with the queue
+    display and prevents legacy settings from silently demoting a task type.
+    """
+    if not raw_priority:
+        return list(_DEFAULT_PRIORITY_ORDER)
+    try:
+        values = json.loads(raw_priority) if isinstance(raw_priority, str) else raw_priority
+    except (TypeError, ValueError, json.JSONDecodeError):
+        values = None
+    if not isinstance(values, list):
+        return list(_DEFAULT_PRIORITY_ORDER)
+
+    normalized: list[str] = []
+    for value in values:
+        if not isinstance(value, str):
+            return list(_DEFAULT_PRIORITY_ORDER)
+        try:
+            task_type = TaskType(value.lower())
+        except ValueError:
+            try:
+                task_type = TaskType[value.upper()]
+            except KeyError:
+                continue
+        if task_type.value not in normalized:
+            normalized.append(task_type.value)
+    return normalized or list(_DEFAULT_PRIORITY_ORDER)
+
+
 def _should_delete_failed_task(error: str | None) -> bool:
     return error == _NO_SCENES_ERROR or error in _SOURCE_FILE_NOT_FOUND_ERRORS
 
@@ -925,14 +958,7 @@ class TaskManager:
         """
         loop = asyncio.get_running_loop()
         settings = await loop.run_in_executor(_TASK_DB_EXECUTOR, get_settings)
-        raw = settings.task_type_priority
-        try:
-            priority_order = json.loads(raw) if raw else list(_DEFAULT_PRIORITY_ORDER)
-            if not isinstance(priority_order, list) or not all(isinstance(item, str) for item in priority_order):
-                raise ValueError("task_type_priority must be a JSON list of strings")
-        except (TypeError, ValueError, json.JSONDecodeError):
-            logger.warning("Invalid task_type_priority setting; using the default task order")
-            priority_order = list(_DEFAULT_PRIORITY_ORDER)
+        priority_order = _normalize_priority_order(settings.task_type_priority)
         rank = self._rank_for_task(task_id, priority_order)
         await self.task_queue.put((rank, time.monotonic(), task_id))
         if persist_positions:

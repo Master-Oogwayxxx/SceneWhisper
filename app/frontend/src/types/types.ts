@@ -388,6 +388,7 @@ export interface ScrapedVideo {
   opened: boolean
   openedAt?: Date | null
   fileExists: boolean
+  fileDeleted: boolean
   scrapedAt: Date
   firstSeenAt: Date
 }

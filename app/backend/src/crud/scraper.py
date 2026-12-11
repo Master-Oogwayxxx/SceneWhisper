@@ -289,7 +289,11 @@ def _refresh_source_counts(source: ScraperSource) -> ScraperSource:
     )
 
 
-def video_to_model(record: ScrapedVideoRecord, file_exists: bool = False) -> ScrapedVideo:
+def video_to_model(
+    record: ScrapedVideoRecord,
+    file_exists: bool = False,
+    file_deleted: bool = False,
+) -> ScrapedVideo:
     return ScrapedVideo(
         id=record.id,
         sourceId=record.source_id,
@@ -302,6 +306,7 @@ def video_to_model(record: ScrapedVideoRecord, file_exists: bool = False) -> Scr
         opened=bool(record.opened),
         openedAt=utc_isoformat(record.opened_at) if record.opened_at else None,
         fileExists=file_exists,
+        fileDeleted=file_deleted,
         scrapedAt=utc_isoformat(record.scraped_at),
         firstSeenAt=utc_isoformat(record.first_seen_at),
     )
@@ -449,8 +454,21 @@ def list_videos(
         }
         sort_column = sort_map.get(sort_by, ScrapedVideoRecord.scraped_at)
         direction = "asc" if sort_dir == "asc" else "desc"
-        records = query.order_by(sort_column.asc() if direction == "asc" else sort_column.desc()).all()
-        existing_codes = _video_codes_on_disk_or_db(
+        ordered_query = query.order_by(sort_column.asc() if direction == "asc" else sort_column.desc())
+
+        if file_exists is None:
+            # Local-file matching is the expensive part of this endpoint. When the
+            # caller is not filtering by that derived value, count and page the
+            # database rows first so large scrape histories do not trigger a full
+            # file/code comparison on every dialog refresh.
+            total = query.count()
+            records = ordered_query.offset(skip).limit(limit).all()
+        else:
+            # A file-exists filter depends on the derived local match, so retain
+            # the full scan here to calculate an accurate filtered total.
+            records = ordered_query.all()
+
+        existing_codes, deleted_codes = _video_code_states(
             db,
             [
                 (
@@ -471,27 +489,30 @@ def list_videos(
                     bool(record.uncensored),
                     _resolution_from_text(record.title, record.url, record.video_code),
                 ) in existing_codes,
+                record.video_code in deleted_codes,
             )
             for record in records
         ]
         if file_exists is not None:
             models = [video for video in models if video.fileExists == file_exists]
-        total = len(models)
-        return models[skip:skip + limit], total
+            total = len(models)
+            return models[skip:skip + limit], total
+
+        return models, total
     finally:
         close_db(db)
 
 
-def _video_codes_on_disk_or_db(
+def _video_code_states(
     db,
     video_codes: list[tuple[str, bool, str | None]],
     local_match_traits: bool = True,
     local_match_resolution: str | None = None,
-) -> set[tuple[str, bool, str | None]]:
+) -> tuple[set[tuple[str, bool, str | None]], set[str]]:
     code_traits = [(code, is_uncensored, resolution) for code, is_uncensored, resolution in dict.fromkeys(video_codes) if code]
     codes = [code for code in dict.fromkeys(code for code, _, _ in code_traits) if code]
     if not codes:
-        return set()
+        return set(), set()
 
     # Keep each SQLite expression tree below its maximum depth. A large scrape
     # can contain more than 1,000 codes, and one OR clause per code fails before
@@ -507,6 +528,7 @@ def _video_codes_on_disk_or_db(
         )
 
     found: set[tuple[str, bool, str | None]] = set()
+    deleted: set[str] = set()
     for name, path, is_deleted, height in rows:
         name_lower = (name or "").lower()
         name_is_uncensored = _is_uncensored_or_reduced_mosaic_name(name)
@@ -514,12 +536,27 @@ def _video_codes_on_disk_or_db(
         for code, scraped_is_uncensored, scraped_resolution in code_traits:
             if code.lower() not in name_lower:
                 continue
+            if is_deleted:
+                deleted.add(code)
+                if not (path and Path(path).exists()):
+                    continue
             if not is_deleted or (path and Path(path).exists()):
                 if local_match_traits and scraped_is_uncensored and not name_is_uncensored:
                     continue
                 if local_match_resolution and _resolution_matches_policy(name_resolution, local_match_resolution):
                     continue
                 found.add((code, scraped_is_uncensored, scraped_resolution))
+    return found, deleted
+
+
+def _video_codes_on_disk_or_db(
+    db,
+    video_codes: list[tuple[str, bool, str | None]],
+    local_match_traits: bool = True,
+    local_match_resolution: str | None = None,
+) -> set[tuple[str, bool, str | None]]:
+    """Return active local matches for callers that do not need deleted state."""
+    found, _ = _video_code_states(db, video_codes, local_match_traits, local_match_resolution)
     return found
 
 

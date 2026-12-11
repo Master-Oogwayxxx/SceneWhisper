@@ -282,6 +282,80 @@ def test_list_videos_excludes_navigation_titles(monkeypatch):
     assert [video.videoCode for video in videos] == ["ABC-001"]
 
 
+def test_list_videos_pages_before_local_file_matching(monkeypatch):
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine)
+
+    def get_test_db():
+        return Session()
+
+    monkeypatch.setattr(scraper_crud, "get_db", get_test_db)
+    scraper_crud.upsert_videos(
+        "source-1",
+        "https://example.test/player",
+        [
+            {"video_code": "ABC-001", "title": "First", "url": "https://example.test/1"},
+            {"video_code": "ABC-002", "title": "Second", "url": "https://example.test/2"},
+            {"video_code": "ABC-003", "title": "Third", "url": "https://example.test/3"},
+        ],
+    )
+    matched_codes: list[str] = []
+
+    def fake_local_matches(db, video_codes, **kwargs):
+        matched_codes.extend(code for code, _, _ in video_codes)
+        return set()
+
+    monkeypatch.setattr(
+        scraper_crud,
+        "_video_code_states",
+        lambda db, video_codes, **kwargs: (fake_local_matches(db, video_codes, **kwargs), set()),
+    )
+
+    videos, total = scraper_crud.list_videos("source-1", skip=1, limit=1, sort_by="video_code", sort_dir="asc")
+
+    assert total == 3
+    assert [video.videoCode for video in videos] == ["ABC-002"]
+    assert matched_codes == ["ABC-002"]
+
+
+def test_list_videos_marks_deleted_local_code(monkeypatch, tmp_path):
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    Session = sessionmaker(bind=engine)
+
+    def get_test_db():
+        return Session()
+
+    monkeypatch.setattr(scraper_crud, "get_db", get_test_db)
+    scraper_crud.upsert_videos(
+        "source-1",
+        "https://example.test/player",
+        [{"video_code": "ABC-001", "title": "Deleted video", "url": "https://example.test/1"}],
+    )
+    db = Session()
+    try:
+        db.add(
+            FileRecord(
+                id="file-deleted",
+                name="ABC-001.mp4",
+                path=str(tmp_path / "missing" / "ABC-001.mp4"),
+                size=1,
+                directory_id="dir-1",
+                is_deleted=True,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    videos, total = scraper_crud.list_videos("source-1")
+
+    assert total == 1
+    assert videos[0].fileExists is False
+    assert videos[0].fileDeleted is True
+
+
 def test_list_videos_does_not_treat_censored_local_file_as_uncensored_match(monkeypatch):
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)

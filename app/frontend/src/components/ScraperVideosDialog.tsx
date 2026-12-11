@@ -80,6 +80,7 @@ function ScraperVideoRowSkeleton() {
       </TableCell>
       <TableCell><Skeleton className="h-5 w-10 rounded-full" /></TableCell>
       <TableCell><Skeleton className="h-5 w-10 rounded-full" /></TableCell>
+      <TableCell><Skeleton className="h-5 w-10 rounded-full" /></TableCell>
       <TableCell><Skeleton className="h-8 w-8 rounded-md" /></TableCell>
     </TableRow>
   )
@@ -372,6 +373,7 @@ export function ScraperVideosDialog({
                   <TableHead className="w-[190px]">Traits</TableHead>
                   <TableHead className="w-24">Opened</TableHead>
                   <TableHead className="w-20">Local</TableHead>
+                   <TableHead className="w-24">Deleted</TableHead>
                   <TableHead className="w-16">Link</TableHead>
                 </TableRow>
               </TableHeader>
@@ -382,11 +384,11 @@ export function ScraperVideosDialog({
                   ))
                 ) : videos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">No scraped videos stored.</TableCell>
+                    <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">No scraped videos stored.</TableCell>
                   </TableRow>
                 ) : linkedVideos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">No scraped videos match the current filters.</TableCell>
+                    <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">No scraped videos match the current filters.</TableCell>
                   </TableRow>
                 ) : (
                   linkedVideos.map((video) => (
@@ -427,6 +429,15 @@ export function ScraperVideosDialog({
                       <TableCell>
                         {video.fileExists ? (
                           <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-semibold bg-emerald-500 text-white hover:bg-emerald-500">
+                            Yes
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground">No</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {video.fileDeleted ? (
+                          <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-semibold bg-rose-500 text-white hover:bg-rose-500">
                             Yes
                           </Badge>
                         ) : (

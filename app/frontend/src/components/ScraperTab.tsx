@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Play, Plus, Search, SortAsc, Square, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -124,6 +124,9 @@ export function ScraperTab({
   const [videoSortBy, setVideoSortBy] = useState<ScraperVideoSortBy>('video_code')
   const [videoSortDir, setVideoSortDir] = useState<ScraperVideoSortDir>('asc')
   const [isVideoTableRefreshing, setIsVideoTableRefreshing] = useState(false)
+  // Keep typing responsive and issue one search request after React settles the
+  // input instead of querying the backend once for every keystroke.
+  const deferredVideoSearch = useDeferredValue(search)
 
   useEffect(() => {
     setSourcePageSize(settings.scraper_source_page_size as SourcePageSize)
@@ -256,8 +259,8 @@ export function ScraperTab({
   const selectedSourceCount = selectedSources.length
   const hasSelectedSources = selectedSourceCount > 0
   const videosQuery = useQuery({
-    queryKey: ['scraper', 'videos', viewingSourceId, search, videoFilters, videoPage, videoPageSize, viewingSource?.lastFound, videoSortBy, videoSortDir],
-    queryFn: () => scraperApi.getVideos(viewingSourceId ?? undefined, search, videoPage, videoPageSize, search ? undefined : viewingSource?.lastFound, videoFilters, videoSortBy, videoSortDir),
+    queryKey: ['scraper', 'videos', viewingSourceId, deferredVideoSearch, videoFilters, videoPage, videoPageSize, viewingSource?.lastFound, videoSortBy, videoSortDir],
+    queryFn: () => scraperApi.getVideos(viewingSourceId ?? undefined, deferredVideoSearch, videoPage, videoPageSize, deferredVideoSearch ? undefined : viewingSource?.lastFound, videoFilters, videoSortBy, videoSortDir),
     enabled: viewingSourceId !== null,
     placeholderData: keepPreviousData,
     staleTime: SCRAPER_QUERY_STALE_TIME_MS,

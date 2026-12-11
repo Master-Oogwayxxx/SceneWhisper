@@ -253,6 +253,7 @@ class ScrapedVideo(BaseModel):
     opened: bool = False
     openedAt: Optional[str] = None
     fileExists: bool = False
+    fileDeleted: bool = False
     scrapedAt: str
     firstSeenAt: str
 

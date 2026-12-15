@@ -69,7 +69,7 @@ const DialogContent = React.forwardRef<
       {expandable && (
         <button
           type="button"
-          className="absolute right-12 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring disabled:pointer-events-none"
+          className="absolute right-12 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none"
           onClick={() => setExpanded((value) => !value)}
           aria-label={expanded ? "Reduce dialog size" : "Enlarge dialog"}
           title={expanded ? "Reduce dialog size" : "Enlarge dialog"}

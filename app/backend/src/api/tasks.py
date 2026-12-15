@@ -26,7 +26,6 @@ from ..crud.task import (
     get_tasks_by_status,
     get_tasks_by_status_paginated,
     get_tasks_paginated,
-    has_completed_split,
     has_completed_subtitles,
 )
 from ..models.models import File, OverviewStatsResponse, ReorderCustomRequest, StatsResponse, Task, TaskResponse, TaskStatus, TaskType
@@ -184,9 +183,8 @@ async def _add_task_video(
         # Check for existing outputs unless the relevant overwrite flag is set.
         if task.type == TaskType.SCENE or task.type == TaskType.SPLIT or task.type == TaskType.ALL:
             if not task.overwrite_split and not task.bypass_split_guard:
-                if await asyncio.to_thread(has_completed_split, file_id):
-                    raise HTTPException(status_code=409, detail=f"Video {task.file.name} has already been split. Please use a different video or enable overwrite.")
-
+                # The filesystem is authoritative here: completed task rows can outlive
+                # manually removed split files and must not block a valid rerun.
                 # Check if file itself is a split file
                 if await asyncio.to_thread(is_pyscenedetect_split, path):
                     await emit_notification(

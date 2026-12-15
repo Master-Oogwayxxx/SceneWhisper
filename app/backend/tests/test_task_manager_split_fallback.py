@@ -13,6 +13,7 @@ from src.task_manager import TaskManager, _scene_fps_from_file
 def _settings():
     return SimpleNamespace(
         split_concurrency=1,
+        split_gpu_required=False,
         subtitle_concurrency=1,
         scene_detector="content",
         scene_content_threshold=27.0,
@@ -90,6 +91,7 @@ def _scenes():
     return [
         (FrameTimecode("00:00:00.000", 30), FrameTimecode("00:00:01.000", 30)),
         (FrameTimecode("00:00:01.000", 30), FrameTimecode("00:00:02.000", 30)),
+        (FrameTimecode("00:00:02.000", 30), FrameTimecode("00:00:03.000", 30)),
     ]
 
 
@@ -149,6 +151,7 @@ async def test_ffmpeg_split_failure_reencodes_and_retries(tmp_path):
             raise SplitVideoFfmpegError("Splitting Video failed: ffmpeg exited 1 on scene 1")
         (tmp_path / "video-001.mp4").write_bytes(b"segment-1")
         (tmp_path / "video-002.mp4").write_bytes(b"segment-2")
+        (tmp_path / "video-003.mp4").write_bytes(b"segment-3")
 
     reencode_video = AsyncMock()
 
@@ -190,6 +193,7 @@ async def test_partial_split_outputs_removed_before_retry(tmp_path):
             raise SplitVideoFfmpegError("Splitting Video failed: ffmpeg exited 1 on scene 2")
         (tmp_path / "video-001.mp4").write_bytes(b"segment-1")
         (tmp_path / "video-002.mp4").write_bytes(b"segment-2")
+        (tmp_path / "video-003.mp4").write_bytes(b"segment-3")
 
     with (
         patch("src.task_manager.get_settings", return_value=_settings()),

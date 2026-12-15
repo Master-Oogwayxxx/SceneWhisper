@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -64,6 +65,7 @@ function TraitBadges({ video }: { video: ScrapedVideo }) {
 function ScraperVideoRowSkeleton() {
   return (
     <TableRow>
+      <TableCell><Skeleton className="h-4 w-4" /></TableCell>
       <TableCell><Skeleton className="h-4 w-24" /></TableCell>
       <TableCell><Skeleton className="h-4 w-28" /></TableCell>
       <TableCell>
@@ -168,6 +170,7 @@ export function ScraperVideosDialog({
   const [isRefreshSpinning, setIsRefreshSpinning] = useState(false)
   const [expandedTitles, setExpandedTitles] = useState<Record<string, boolean>>({})
   const [selectedExternalTargetKeys, setSelectedExternalTargetKeys] = useState<Set<string>>(() => new Set())
+  const [selectedVideoIds, setSelectedVideoIds] = useState<Set<string>>(() => new Set())
   const [includeOriginalUrl, setIncludeOriginalUrl] = useState(false)
   const externalVideoTargets = useMemo(() => settings.external_video_targets.filter(isValidExternalVideoTarget), [settings.external_video_targets])
   const selectedExternalTargets = useMemo(
@@ -179,6 +182,9 @@ export function ScraperVideosDialog({
   const filterCount = activeScraperVideoFilterCount(filters)
   const showTableSkeleton = isLoading || isFetching
   const skeletonRowCount = Math.min(pageSize, 8)
+  const selectedLinkedVideos = linkedVideos.filter((video) => selectedVideoIds.has(video.id))
+  const allLinkedVideosSelected = linkedVideos.length > 0 && linkedVideos.every((video) => selectedVideoIds.has(video.id))
+  const selectedDestinationCount = selectedExternalTargets.length + (includeOriginalUrl ? 1 : 0)
 
   const markVideosOpened = async (ids: string[]) => {
     const uniqueIds = Array.from(new Set(ids)).filter(Boolean)
@@ -234,13 +240,16 @@ export function ScraperVideosDialog({
   }
 
   const openSelectedExternalTargets = async () => {
-    if (uniqueLinkedVideos.length === 0 || (selectedExternalTargets.length === 0 && !includeOriginalUrl)) return
+    const selectedCodes = new Set(selectedLinkedVideos.map((video) => video.videoCode.trim().toLowerCase()))
+    const videosToOpen = uniqueLinkedVideos.filter((video) => selectedCodes.has(video.videoCode.trim().toLowerCase()))
+    if (videosToOpen.length === 0 || (selectedExternalTargets.length === 0 && !includeOriginalUrl)) return
 
-    const linksByVideo = uniqueLinkedVideos.map((video) => [
+    const linksByVideo = videosToOpen.map((video) => [
       ...selectedExternalTargets.map((target) => buildExternalVideoTargetUrl(target, video.videoCode)),
       ...(includeOriginalUrl && video.url ? [video.url] : []),
     ])
     const links = linksByVideo.flat()
+    if (links.length >= 10 && !window.confirm(`Open ${links.length} links in new tabs?`)) return
     const openedTabs = links.map(() => {
       const tab = window.open('about:blank', '_blank')
       if (!tab) return null
@@ -253,7 +262,8 @@ export function ScraperVideosDialog({
       if (index < links.length - 1) await new Promise((resolve) => window.setTimeout(resolve, EXTERNAL_LINK_DELAY_MS))
     }
     // Mark every matching source record, even though only one tab was opened per code.
-    void markVideosOpened(linkedVideos.map((video) => video.id))
+    void markVideosOpened(linkedVideos.filter((video) => selectedCodes.has(video.videoCode.trim().toLowerCase())).map((video) => video.id))
+    setSelectedVideoIds(new Set())
     const openedCount = openedTabs.filter(Boolean).length
     if (openedCount < links.length) toast.warning(`Opened ${openedCount} of ${links.length} selected site links.`)
   }
@@ -263,6 +273,24 @@ export function ScraperVideosDialog({
       const next = new Set(previous)
       if (checked) next.add(targetKey)
       else next.delete(targetKey)
+      return next
+    })
+  }
+
+  const toggleVideo = (videoId: string, checked: boolean) => {
+    setSelectedVideoIds((previous) => {
+      const next = new Set(previous)
+      if (checked) next.add(videoId)
+      else next.delete(videoId)
+      return next
+    })
+  }
+
+  const toggleAllVideos = () => {
+    setSelectedVideoIds((previous) => {
+      const next = new Set(previous)
+      if (allLinkedVideosSelected) linkedVideos.forEach((video) => next.delete(video.id))
+      else linkedVideos.forEach((video) => next.add(video.id))
       return next
     })
   }
@@ -320,14 +348,16 @@ export function ScraperVideosDialog({
             {externalVideoTargets.length > 0 || linkedVideos.length > 0 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="outline" disabled={isFetching || linkedVideos.length === 0}>
+                  <Button type="button" variant="outline" disabled={isFetching || selectedLinkedVideos.length === 0}>
                     <ExternalLink className="h-4 w-4 mr-2" />
                     Open In
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-52">
-                  <DropdownMenuLabel>Select sites</DropdownMenuLabel>
-                  {linkedVideos.length > 0 ? (
+                   <DropdownMenuLabel>
+                     {selectedLinkedVideos.length} video{selectedLinkedVideos.length === 1 ? '' : 's'} selected · {selectedDestinationCount} site{selectedDestinationCount === 1 ? '' : 's'}
+                   </DropdownMenuLabel>
+                   {selectedLinkedVideos.length > 0 ? (
                     <DropdownMenuCheckboxItem checked={includeOriginalUrl} onCheckedChange={(checked) => setIncludeOriginalUrl(checked === true)} onSelect={(event) => event.preventDefault()}>
                       Original URL
                     </DropdownMenuCheckboxItem>
@@ -338,19 +368,23 @@ export function ScraperVideosDialog({
                     </DropdownMenuCheckboxItem>
                   ))}
                   <DropdownMenuSeparator />
-                  <div className="flex gap-1 px-1 pb-1">
+                   <div className="flex gap-1 px-1 pb-1">
+                     <Button type="button" size="sm" variant="secondary" className="h-8 flex-1 text-xs" onClick={toggleAllVideos}>{allLinkedVideosSelected ? 'Clear videos' : 'Select all videos'}</Button>
+                     <Button type="button" size="sm" variant="secondary" className="h-8 flex-1 text-xs" onClick={() => setSelectedVideoIds(new Set())} disabled={selectedLinkedVideos.length === 0}>Clear selection</Button>
+                   </div>
+                   <div className="flex gap-1 px-1 pb-1">
                     <Button type="button" size="sm" variant="secondary" className="h-8 flex-1 text-xs" onClick={() => { setIncludeOriginalUrl(true); setSelectedExternalTargetKeys(new Set(externalVideoTargets.map((target) => target.label + target.url_template))) }}>Select all</Button>
                     <Button type="button" size="sm" variant="secondary" className="h-8 flex-1 text-xs" onClick={() => { setIncludeOriginalUrl(false); setSelectedExternalTargetKeys(new Set()) }}>Clear</Button>
                   </div>
                   <div className="px-1 pb-1">
-                    <Button type="button" size="sm" className="h-8 w-full text-xs" disabled={selectedExternalTargets.length === 0 && !includeOriginalUrl} onClick={() => void openSelectedExternalTargets()}>
+                     <Button type="button" size="sm" className="h-8 w-full text-xs" disabled={selectedVideoIds.size === 0 || selectedDestinationCount === 0} onClick={() => void openSelectedExternalTargets()}>
                       {includeOriginalUrl && selectedExternalTargets.length === 0 ? 'Open original URL' : `Open in ${selectedExternalTargets.length} selected ${selectedExternalTargets.length === 1 ? 'site' : 'sites'}${includeOriginalUrl ? ' + original URL' : ''}`}
                     </Button>
                   </div>
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            <Button type="button" variant="outline" onClick={toggleAllTitlesExpanded} disabled={expandableVideos.length === 0}>
+             <Button type="button" variant="outline" onClick={toggleAllTitlesExpanded} disabled={expandableVideos.length === 0}>
               {allExpandableTitlesExpanded ? (
                 <ChevronsDownUp className="h-4 w-4 mr-2" />
               ) : (
@@ -364,16 +398,19 @@ export function ScraperVideosDialog({
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-auto scrollbar rounded-md border border-border">
-            <Table aria-busy={showTableSkeleton || isFetching}>
+            <Table className="table-fixed" aria-busy={showTableSkeleton || isFetching}>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-10">
+                    <Checkbox checked={allLinkedVideosSelected ? true : selectedLinkedVideos.length > 0 ? 'indeterminate' : false} onCheckedChange={(checked) => { if (checked !== 'indeterminate') toggleAllVideos() }} aria-label="Select all videos" />
+                  </TableHead>
                   <TableHead className="w-[220px]">Code</TableHead>
                   <TableHead className="w-[170px]">Website</TableHead>
-                  <TableHead>Title</TableHead>
+                  <TableHead className="w-[220px]">Title</TableHead>
                   <TableHead className="w-[190px]">Traits</TableHead>
                   <TableHead className="w-24">Opened</TableHead>
                   <TableHead className="w-20">Local</TableHead>
-                   <TableHead className="w-24">Deleted</TableHead>
+                  <TableHead className="w-24">Deleted</TableHead>
                   <TableHead className="w-16">Link</TableHead>
                 </TableRow>
               </TableHeader>
@@ -384,18 +421,21 @@ export function ScraperVideosDialog({
                   ))
                 ) : videos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">No scraped videos stored.</TableCell>
+                    <TableCell colSpan={9} className="h-32 text-center text-muted-foreground">No scraped videos stored.</TableCell>
                   </TableRow>
                 ) : linkedVideos.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="h-32 text-center text-muted-foreground">No scraped videos match the current filters.</TableCell>
+                    <TableCell colSpan={9} className="h-32 text-center text-muted-foreground">No scraped videos match the current filters.</TableCell>
                   </TableRow>
                 ) : (
                   linkedVideos.map((video) => (
                     <TableRow key={video.id}>
+                      <TableCell>
+                        <Checkbox checked={selectedVideoIds.has(video.id)} onCheckedChange={(checked) => toggleVideo(video.id, checked === true)} aria-label={`Select ${video.videoCode}`} />
+                      </TableCell>
                       <TableCell className="w-[220px] font-medium whitespace-nowrap">{video.videoCode}</TableCell>
                       <TableCell className="max-w-[170px] truncate text-muted-foreground">{websiteNameFromUrl(video.url)}</TableCell>
-                      <TableCell className="align-top">
+                      <TableCell className="w-[220px] max-w-[220px] align-top">
                         <div className="flex flex-col gap-1">
                           <span className={`${expandedTitles[video.id] ? 'whitespace-normal break-words' : 'truncate'}`} title={video.title || 'Untitled'}>
                             {expandedTitles[video.id]

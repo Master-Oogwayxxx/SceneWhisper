@@ -1688,8 +1688,8 @@ class TaskManager:
                         last_error = e
                         tried.append(effective_detector)
 
-                    # Fallback: on exception (any task type) or ≤1 scenes (SPLIT/ALL only)
-                    needs_fallback = last_error is not None or (task.type in (TaskType.SPLIT, TaskType.ALL) and len(scenes) <= 1)
+                    # Splitting needs three scenes, so retry detection before rejecting a short result.
+                    needs_fallback = last_error is not None or (task.type in (TaskType.SPLIT, TaskType.ALL) and len(scenes) < 3)
                     if needs_fallback:
                         for fallback in DETECTOR_FALLBACK_ORDER:
                             if fallback in tried:
@@ -1716,8 +1716,8 @@ class TaskManager:
                                 last_error = e
                                 tried.append(fallback)
                                 continue
-                            # SCENE tasks accept ≥1 scene; SPLIT/ALL need >1
-                            sufficient = len(scenes) >= 1 if task.type == TaskType.SCENE else len(scenes) > 1
+                            # Scene-only tasks can retain a single scene; split work needs three.
+                            sufficient = len(scenes) >= 1 if task.type == TaskType.SCENE else len(scenes) >= 3
                             if sufficient:
                                 logger.info(f"[Task {task_id}] Detector '{fallback}' found {len(scenes)} scenes")
                                 task.scene_detector = fallback
@@ -1787,8 +1787,9 @@ class TaskManager:
                 await self._release_scene_detection_slot()
                 scene_detection_slot_acquired = False
 
-            if task.type in (TaskType.SPLIT, TaskType.ALL) and len(scenes) <= 1 and not task.bypass_scene_count_guard:
-                raise ValueError(f"Scene detection found only {len(scenes)} scene(s); at least 2 required to split")
+            # Require three scenes by default, while retaining the explicit advanced override.
+            if task.type in (TaskType.SPLIT, TaskType.ALL) and len(scenes) < 3 and not task.bypass_scene_count_guard:
+                raise ValueError(f"Scene detection found only {len(scenes)} scene(s); at least 3 required to split")
 
             if task.type in (TaskType.SPLIT, TaskType.ALL):
                 split_min_duration = getattr(settings, "split_min_video_duration_seconds", 0) or 0

@@ -181,10 +181,10 @@ export function ScraperVideosFilterDialog({
               </div>
               {control.key === 'fileExists' && draftFilters.fileExists === false && (
                 <div className="grid gap-1">
-                  <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-3">
-                    <span />
-                    <div className="flex h-8 items-center justify-between px-3 text-xs">
-                      <div className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+                    {/* These controls use their own grid so the explanatory label is not squeezed by the main filter label column. */}
+                    <div className="flex min-w-0 items-center gap-2 px-1 text-xs">
+                      <div className="flex min-w-0 items-center gap-1.5 font-medium text-muted-foreground">
                         <span>Same Variant Only</span>
                         <TooltipProvider delayDuration={150}>
                           <Tooltip>
@@ -200,16 +200,16 @@ export function ScraperVideosFilterDialog({
                         </TooltipProvider>
                       </div>
                       <Switch
+                        className="shrink-0"
                         checked={localMatchTraits}
                         onCheckedChange={(checked) => setDraftFilters({ ...draftFilters, localMatchTraits: checked })}
                         aria-label="Require local files to match the censored or uncensored variant"
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-3">
-                    <span />
-                    <div className="flex h-8 items-center justify-between px-3 text-xs">
-                      <div className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+                    <div className="flex min-w-0 items-center gap-2 px-1 text-xs">
+                      <div className="flex min-w-0 items-center gap-1.5 font-medium text-muted-foreground">
                         <span>Treat as Not Local</span>
                         <TooltipProvider delayDuration={150}>
                           <Tooltip>
@@ -231,7 +231,7 @@ export function ScraperVideosFilterDialog({
                           localMatchResolution: value === 'any' ? null : value,
                         })}
                       >
-                        <SelectTrigger className="h-8 w-44 text-xs" aria-label="Local resolution match">
+                        <SelectTrigger className="h-8 w-48 shrink-0 text-xs" aria-label="Local resolution match">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

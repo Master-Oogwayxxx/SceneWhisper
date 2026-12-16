@@ -239,12 +239,45 @@ def _ensure_file_filter_indexes() -> None:
 
 
 def _ensure_scene_cache_column() -> None:
-    """Add the stable video-code key used to retain scenes across file deletes."""
+    """Allow scenes to be retained without their source file and key them by video code."""
     with engine.connect() as conn:
-        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(scenes)"))}
+        table_info = conn.execute(text("PRAGMA table_info(scenes)")).fetchall()
+        cols = {row[1] for row in table_info}
         if "normalized_video_code" not in cols:
             conn.execute(text("ALTER TABLE scenes ADD COLUMN normalized_video_code TEXT"))
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_scenes_normalized_video_code ON scenes (normalized_video_code)"))
+            conn.commit()
+        file_id = next((row for row in table_info if row[1] == "file_id"), None)
+        if file_id is not None and file_id[3]:
+            # SQLite cannot alter nullability in place, so rebuild this small table while
+            # preserving scene rows and indexes; legacy NOT NULL schemas otherwise reject detachment.
+            conn.execute(text("""
+                CREATE TABLE scenes_nullable_file_id (
+                    id TEXT PRIMARY KEY,
+                    file_id TEXT REFERENCES files(id) ON DELETE CASCADE,
+                    normalized_video_code TEXT,
+                    scene_number INTEGER NOT NULL,
+                    start_frame INTEGER NOT NULL,
+                    end_frame INTEGER NOT NULL,
+                    start_timecode TEXT NOT NULL,
+                    end_timecode TEXT NOT NULL,
+                    start_seconds FLOAT NOT NULL,
+                    end_seconds FLOAT NOT NULL,
+                    duration_seconds FLOAT NOT NULL,
+                    created_at DATETIME NOT NULL
+                )
+            """))
+            conn.execute(text("""
+                INSERT INTO scenes_nullable_file_id
+                SELECT id, file_id, normalized_video_code, scene_number, start_frame, end_frame,
+                       start_timecode, end_timecode, start_seconds, end_seconds, duration_seconds, created_at
+                FROM scenes
+            """))
+            conn.execute(text("DROP TABLE scenes"))
+            conn.execute(text("ALTER TABLE scenes_nullable_file_id RENAME TO scenes"))
+            conn.execute(text("CREATE INDEX ix_scenes_id ON scenes (id)"))
+            conn.execute(text("CREATE INDEX ix_scenes_file_id ON scenes (file_id)"))
+            conn.execute(text("CREATE INDEX ix_scenes_normalized_video_code ON scenes (normalized_video_code)"))
             conn.commit()
 
 

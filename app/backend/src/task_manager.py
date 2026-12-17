@@ -949,7 +949,13 @@ class TaskManager:
         except ValueError:
             return len(priority_order)
 
-    async def _enqueue_with_priority(self, task_id: str, *, persist_positions: bool = True) -> None:
+    async def _enqueue_with_priority(
+        self,
+        task_id: str,
+        *,
+        persist_positions: bool = True,
+        priority_order=None,
+    ) -> None:
         """Put ``task_id`` into the queue using the current type-priority setting.
 
         The monotonic timestamp is the stable tie-breaker for tasks with the
@@ -957,9 +963,11 @@ class TaskManager:
         they are not used to decide which heap entry executes next.
         """
         loop = asyncio.get_running_loop()
-        settings = await loop.run_in_executor(_TASK_DB_EXECUTOR, get_settings)
-        priority_order = _normalize_priority_order(settings.task_type_priority)
-        rank = self._rank_for_task(task_id, priority_order)
+        if priority_order is None:
+            settings = await loop.run_in_executor(_TASK_DB_EXECUTOR, get_settings)
+            priority_order = settings.task_type_priority
+        normalized_priority = _normalize_priority_order(priority_order)
+        rank = self._rank_for_task(task_id, normalized_priority)
         await self.task_queue.put((rank, time.monotonic(), task_id))
         if persist_positions:
             try:
@@ -1033,6 +1041,7 @@ class TaskManager:
         task: Task,
         *,
         persist_queue_positions: bool = True,
+        priority_order=None,
     ) -> tuple[bool, Task | None]:
         """Add a task to the queue.
 
@@ -1079,6 +1088,7 @@ class TaskManager:
             await self._enqueue_with_priority(
                 task.id,
                 persist_positions=persist_queue_positions,
+                priority_order=priority_order,
             )
             logger.info(f"[add_task] Task {task.id} queued. Queue size: {self.task_queue.qsize()}")
 

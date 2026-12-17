@@ -40,6 +40,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 task_manager = TaskManager()
+_SPLIT_OUTPUT_SUFFIX_RE = re.compile(r"-(00[1-9]|0[1-9]\d|100)$")
+
+
+def _find_split_output_stems(directory: Path) -> set[str]:
+    """Index canonical split outputs once when a batch contains sibling videos."""
+    return {
+        _SPLIT_OUTPUT_SUFFIX_RE.sub("", candidate.stem)
+        for candidate in directory.glob("*-*.mp4")
+        if is_pyscenedetect_split(candidate)
+    }
 
 
 class MergeTaskRequest(BaseModel):
@@ -158,12 +168,14 @@ async def _add_task_video(
     db: Session,
     *,
     persist_queue_positions: bool = True,
+    settings_record=None,
+    split_outputs_by_directory: dict[Path, set[str]] | None = None,
 ):
     """Validate and add one video task, optionally deferring queue persistence."""
     path = Path(task.file.path)
 
     loop = asyncio.get_running_loop()
-    _s = await loop.run_in_executor(None, get_settings)
+    _s = settings_record or await loop.run_in_executor(None, get_settings)
     _raw = _s.ignore_patterns
     _patterns: list[str] = json.loads(_raw) if isinstance(_raw, str) else (_raw or [])
     if _patterns and is_ignored(path.name, _patterns):
@@ -196,7 +208,17 @@ async def _add_task_video(
 
                     raise HTTPException(status_code=422, detail=f"{path.name} is a split file and cannot be queued.")
 
-                existing_splits = await asyncio.to_thread(find_pyscenedetect_splits, path)
+                if split_outputs_by_directory is None:
+                    existing_splits = await asyncio.to_thread(find_pyscenedetect_splits, path)
+                else:
+                    # A batch often contains sibling videos; one directory scan
+                    # avoids repeating the same glob for every selected file.
+                    if path.parent not in split_outputs_by_directory:
+                        split_outputs_by_directory[path.parent] = await asyncio.to_thread(
+                            _find_split_output_stems,
+                            path.parent,
+                        )
+                    existing_splits = path.stem in split_outputs_by_directory[path.parent]
 
                 if existing_splits:
                     await emit_notification(
@@ -253,6 +275,7 @@ async def _add_task_video(
         queued, existing_task = await task_manager.add_task(
             video_task,
             persist_queue_positions=persist_queue_positions,
+            priority_order=_s.task_type_priority,
         )
 
         if not queued and not existing_task:
@@ -297,6 +320,8 @@ async def add_task_videos(body: BulkAddVideoRequest, db: Session = Depends(db_se
     results = []
     failures = []
     queued_any = False
+    settings_record = await asyncio.get_running_loop().run_in_executor(None, get_settings)
+    split_outputs_by_directory: dict[Path, set[str]] = {}
 
     for task in body.tasks:
         try:
@@ -304,6 +329,8 @@ async def add_task_videos(body: BulkAddVideoRequest, db: Session = Depends(db_se
                 task,
                 db,
                 persist_queue_positions=False,
+                settings_record=settings_record,
+                split_outputs_by_directory=split_outputs_by_directory,
             )
             results.append({"file_name": task.file.name, **result})
             queued_any = queued_any or bool(result.get("tasks")) and not result.get("duplicate", False)

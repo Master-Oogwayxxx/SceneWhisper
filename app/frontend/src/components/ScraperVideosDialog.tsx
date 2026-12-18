@@ -301,7 +301,7 @@ export function ScraperVideosDialog({
         onOpenChange(nextOpen)
         if (!nextOpen) setIsFilterDialogOpen(false)
       }}>
-        <DialogContent className="grid-rows-[auto_auto_minmax(0,1fr)_auto] max-w-5xl max-h-[95vh]">
+        <DialogContent className="grid-rows-[auto_auto_minmax(0,1fr)_auto] max-w-[95vw] max-h-[95vh]">
           <DialogHeader>
             <DialogTitle>{source?.name ?? 'Scraped Videos'}</DialogTitle>
             <DialogDescription>Stored videos from this scraper.</DialogDescription>
@@ -404,9 +404,9 @@ export function ScraperVideosDialog({
                   <TableHead className="w-10">
                     <Checkbox checked={allLinkedVideosSelected ? true : selectedLinkedVideos.length > 0 ? 'indeterminate' : false} onCheckedChange={(checked) => { if (checked !== 'indeterminate') toggleAllVideos() }} aria-label="Select all videos" />
                   </TableHead>
-                  <TableHead className="w-[220px]">Code</TableHead>
-                  <TableHead className="w-[170px]">Website</TableHead>
-                  <TableHead className="w-[220px]">Title</TableHead>
+                  <TableHead className="w-[140px]">Code</TableHead>
+                  <TableHead className="w-[130px]">Website</TableHead>
+                  <TableHead className="w-[180px]">Title</TableHead>
                   <TableHead className="w-[190px]">Traits</TableHead>
                   <TableHead className="w-24">Opened</TableHead>
                   <TableHead className="w-20">Local</TableHead>
@@ -433,9 +433,9 @@ export function ScraperVideosDialog({
                       <TableCell>
                         <Checkbox checked={selectedVideoIds.has(video.id)} onCheckedChange={(checked) => toggleVideo(video.id, checked === true)} aria-label={`Select ${video.videoCode}`} />
                       </TableCell>
-                      <TableCell className="w-[220px] font-medium whitespace-nowrap">{video.videoCode}</TableCell>
-                      <TableCell className="max-w-[170px] truncate text-muted-foreground">{websiteNameFromUrl(video.url)}</TableCell>
-                      <TableCell className="w-[220px] max-w-[220px] align-top">
+                      <TableCell className="w-[140px] max-w-[140px] truncate font-medium" title={video.videoCode}>{video.videoCode}</TableCell>
+                      <TableCell className="max-w-[130px] truncate text-muted-foreground">{websiteNameFromUrl(video.url)}</TableCell>
+                      <TableCell className="w-[180px] max-w-[180px] align-top">
                         <div className="flex flex-col gap-1">
                           <span className={`${expandedTitles[video.id] ? 'whitespace-normal break-words' : 'truncate'}`} title={video.title || 'Untitled'}>
                             {expandedTitles[video.id]

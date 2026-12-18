@@ -180,70 +180,64 @@ export function ScraperVideosFilterDialog({
                 </div>
               </div>
               {control.key === 'fileExists' && draftFilters.fileExists === false && (
-                <div className="grid gap-1">
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
-                    {/* These controls use their own grid so the explanatory label is not squeezed by the main filter label column. */}
-                    <div className="flex min-w-0 items-center gap-2 px-1 text-xs">
-                      <div className="flex min-w-0 items-center gap-1.5 font-medium text-muted-foreground">
-                        <span>Same Variant Only</span>
-                        <TooltipProvider delayDuration={150}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Info className="h-3.5 w-3.5 cursor-help" />
-                            </TooltipTrigger>
-                            <TooltipContent side="right" className="max-w-72 text-xs leading-relaxed">
-                              <p>
-                                When enabled, a scraped video that is uncensored, only counts as local if the matching local file is uncensored.
-                              </p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      </div>
-                      <Switch
-                        className="shrink-0"
-                        checked={localMatchTraits}
-                        onCheckedChange={(checked) => setDraftFilters({ ...draftFilters, localMatchTraits: checked })}
-                        aria-label="Require local files to match the censored or uncensored variant"
-                      />
+                <div className="mt-2 grid grid-cols-2 gap-4 border-t border-border pt-3">
+                  <div className="grid content-start gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <span>Same Variant Only</span>
+                      <TooltipProvider delayDuration={150}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Info className="h-3.5 w-3.5 cursor-help" />
+                          </TooltipTrigger>
+                          <TooltipContent side="right" className="max-w-72 text-xs leading-relaxed">
+                            <p>
+                              When enabled, a scraped video that is uncensored, only counts as local if the matching local file is uncensored.
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     </div>
+                    <Switch
+                      checked={localMatchTraits}
+                      onCheckedChange={(checked) => setDraftFilters({ ...draftFilters, localMatchTraits: checked })}
+                      aria-label="Require local files to match the censored or uncensored variant"
+                    />
                   </div>
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
-                    <div className="flex min-w-0 items-center gap-2 px-1 text-xs">
-                      <div className="flex min-w-0 items-center gap-1.5 font-medium text-muted-foreground">
-                        <span>Treat as Not Local</span>
-                        <TooltipProvider delayDuration={150}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Info className="h-3.5 w-3.5 cursor-help" />
-                            </TooltipTrigger>
-                            <TooltipContent side="right" className="max-w-72 text-xs leading-relaxed">
-                              <p>
-                                Choose a local resolution range to treat as not local. For example, selecting 720p and below makes videos with local 480p or 720p files appear under Local: No.
-                              </p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      </div>
-                      <Select
-                        value={localMatchResolution}
-                        onValueChange={(value) => setDraftFilters({
-                          ...draftFilters,
-                          localMatchResolution: value === 'any' ? null : value,
-                        })}
-                      >
-                        <SelectTrigger className="h-8 w-48 shrink-0 text-xs" aria-label="Local resolution match">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="any">Any resolution</SelectItem>
-                          <SelectItem value="480p">480p and below</SelectItem>
-                          <SelectItem value="720p">720p and below</SelectItem>
-                          <SelectItem value="1080p">1080p</SelectItem>
-                          <SelectItem value="1440p">1440p</SelectItem>
-                          <SelectItem value="4k">2160p / 4K</SelectItem>
-                        </SelectContent>
-                      </Select>
+                  <div className="grid content-start gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <span>Treat as Not Local</span>
+                      <TooltipProvider delayDuration={150}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Info className="h-3.5 w-3.5 cursor-help" />
+                          </TooltipTrigger>
+                          <TooltipContent side="right" className="max-w-72 text-xs leading-relaxed">
+                            <p>
+                              Choose a local resolution range to treat as not local. For example, selecting 720p and below makes videos with local 480p or 720p files appear under Local: No.
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     </div>
+                    <Select
+                      value={localMatchResolution}
+                      onValueChange={(value) => setDraftFilters({
+                        ...draftFilters,
+                        localMatchResolution: value === 'any' ? null : value,
+                      })}
+                    >
+                      <SelectTrigger className="h-8 w-full text-xs" aria-label="Local resolution match">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="any">Any resolution</SelectItem>
+                        <SelectItem value="480p">480p and below</SelectItem>
+                        <SelectItem value="720p">720p and below</SelectItem>
+                        <SelectItem value="1080p">1080p</SelectItem>
+                        <SelectItem value="1440p">1440p</SelectItem>
+                        <SelectItem value="4k">2160p / 4K</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               )}

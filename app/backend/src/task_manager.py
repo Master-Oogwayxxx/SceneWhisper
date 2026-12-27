@@ -949,6 +949,24 @@ class TaskManager:
         except ValueError:
             return len(priority_order)
 
+    async def _yield_to_higher_priority_task(self, task: Task, settings) -> bool:
+        """Return a prefetched media task to the heap when a better task arrived.
+
+        Several processors can dequeue media tasks before obtaining the shared
+        downstream lock. Rechecking under that lock lets newly queued work
+        overtake those waiting tasks without interrupting active processing.
+        """
+        if task.status != TaskStatus.QUEUED or not self.task_queue._queue:
+            return False
+        order = _normalize_priority_order(settings.task_type_priority)
+        own_rank = self._rank_for_task(task.id, order)
+        best_queued_rank = min(self._rank_for_task(entry[2], order) for entry in self.task_queue._queue)
+        if best_queued_rank >= own_rank:
+            return False
+        await self._enqueue_with_priority(task.id, priority_order=order)
+        logger.info("[Task %s] Yielded media slot to a higher priority queued task", task.id)
+        return True
+
     async def _enqueue_with_priority(
         self,
         task_id: str,
@@ -1337,6 +1355,8 @@ class TaskManager:
                 # pure scene-detection tasks use the separate bounded slot below.
                 await self._downstream_processing_lock.acquire()
                 downstream_lock_acquired = True
+                if await self._yield_to_higher_priority_task(task, settings):
+                    return
 
             if task.type in (TaskType.SCENE, TaskType.SPLIT, TaskType.ALL):
                 # SPLIT and ALL perform scene detection before their downstream work, so

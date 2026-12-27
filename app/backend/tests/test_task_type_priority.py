@@ -106,6 +106,34 @@ async def test_higher_priority_type_dequeued_first():
 
 
 @pytest.mark.asyncio
+async def test_prefetched_media_task_yields_to_new_higher_priority_task():
+    tm = TaskManager()
+    older = _make_task("older", TaskType.NVENC_FRAME_PACING)
+    split = _make_task("split", TaskType.SPLIT)
+    tm.tasks_db.update({older.id: older, split.id: split})
+    settings = _make_settings()
+    with patch("src.task_manager.bulk_update_queue_positions"):
+        await tm._enqueue_with_priority(split.id, priority_order=settings.task_type_priority)
+        assert await tm._yield_to_higher_priority_task(older, settings)
+
+    assert tm.task_queue.get_nowait()[2] == split.id
+    assert tm.task_queue.get_nowait()[2] == older.id
+
+
+@pytest.mark.asyncio
+async def test_prefetched_media_task_keeps_slot_when_no_higher_rank_waits():
+    tm = TaskManager()
+    split = _make_task("split", TaskType.SPLIT)
+    repair = _make_task("repair", TaskType.NVENC_FRAME_PACING)
+    tm.tasks_db.update({split.id: split, repair.id: repair})
+    settings = _make_settings()
+    with patch("src.task_manager.bulk_update_queue_positions"):
+        await tm._enqueue_with_priority(repair.id, priority_order=settings.task_type_priority)
+        assert not await tm._yield_to_higher_priority_task(split, settings)
+    assert tm.task_queue.qsize() == 1
+
+
+@pytest.mark.asyncio
 async def test_rerank_queue_reorders_by_new_order():
     tm = TaskManager()
     tm.tasks_db["scene1"] = _make_task("scene1", TaskType.SCENE)

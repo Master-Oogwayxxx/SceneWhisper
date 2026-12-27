@@ -117,8 +117,8 @@ export function ScraperVideosFilterDialog({
                   <span className="truncate">{websiteDisplayLabel(websiteOptions, draftFilters.website)}</span>
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-1" align="start">
-                <div className="max-h-64 overflow-auto scrollbar">
+              <PopoverContent className="max-h-[min(16rem,50vh)] w-[var(--radix-popover-trigger-width)] overflow-y-auto overscroll-contain p-1 scrollbar" align="start">
+                <div>
                   <button
                     type="button"
                     className="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-sm hover:bg-accent"

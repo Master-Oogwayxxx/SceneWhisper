@@ -9,7 +9,7 @@ from urllib.request import Request, urlopen
 
 
 # Direct checkpoints and model packages are stored under the persistent model
-# volume. RIFE/FILM archives are unpacked atomically into their expected trees.
+# volume. RIFE archives are unpacked into the runner's expected tree.
 MODELS = {
     "fastdvdnet": {
         "name": "FastDVDnet",
@@ -31,17 +31,13 @@ MODELS = {
     },
     "rife": {
         "name": "RIFE",
-        "url": "https://drive.usercontent.google.com/download?id=1ZKjcbmt1hypiFprJPIKW0Tt0lr_2i7bg&export=download&confirm=t",
+        # Google Drive applies shared daily quotas and sometimes responds with
+        # an HTML confirmation page instead of the model archive. Use the
+        # public Hugging Face mirror's direct file endpoint for reliable ZIPs.
+        "url": "https://huggingface.co/r3gm/RIFE/resolve/main/RIFEv4.25_0919.zip?download=true",
         "filename": "RIFEv4.25_0919.zip",
         "archive": True,
         "source": "https://github.com/hzwer/Practical-RIFE#installation",
-    },
-    "film": {
-        "name": "FILM",
-        "url": "https://drive.usercontent.google.com/download?id=1q8110-qp225asX3DQvZnfLfJPkCHmDpy&export=download&confirm=t",
-        "filename": "film-models.zip",
-        "archive": True,
-        "source": "https://github.com/google-research/frame-interpolation#pre-trained-models",
     },
 }
 
@@ -78,8 +74,7 @@ def list_models() -> list[dict]:
             runner = None
         destination = _destination(key) if spec["url"] else None
         if spec.get("archive"):
-            marker = _model_dir() / key / ("flownet.pkl" if key == "rife" else "film_net/Style/saved_model/saved_model.pb")
-            downloaded = marker.is_file() if key == "film" else any((_model_dir() / key).rglob("flownet.pkl"))
+            downloaded = any((_model_dir() / key).rglob("flownet.pkl"))
         else:
             downloaded = bool(destination and destination.is_file() and destination.stat().st_size >= _MIN_BYTES)
         job = jobs.get(key, {})
@@ -116,7 +111,7 @@ def _download(model: str) -> None:
                 output.write(chunk)
                 with _lock:
                     _jobs[model]["percent"] = min(99, round(100 * received / length)) if length else None
-        if received < _MIN_BYTES or length and received != length:
+        if received < _MIN_BYTES and not spec.get("archive") or length and received != length:
             raise ValueError("Model download was incomplete or invalid")
         if spec.get("archive"):
             import zipfile
@@ -125,6 +120,8 @@ def _download(model: str) -> None:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.rmtree(staging, ignore_errors=True)
             staging.mkdir()
+            if not zipfile.is_zipfile(part):
+                raise ValueError("Model server did not return a ZIP archive")
             with zipfile.ZipFile(part) as archive:
                 root = staging.resolve()
                 for entry in archive.infolist():
@@ -136,19 +133,15 @@ def _download(model: str) -> None:
             if not candidates:
                 raise ValueError("Downloaded archive does not contain the expected model files")
             target_root = _model_dir() / model
-            if model == "film":
-                # Preserve film_net/... layout when the archive contains it.
-                package_root = staging / "film_net"
-                if not package_root.exists():
-                    package_root = candidates[0].parents[2]
-                shutil.rmtree(target_root, ignore_errors=True)
-                shutil.copytree(package_root, target_root / "film_net")
-            else:
-                # Keep the Python model definitions and checkpoint together; the
-                # RIFE CLI imports its architecture from the downloaded package.
-                package_root = candidates[0].parent
-                shutil.rmtree(target_root, ignore_errors=True)
-                shutil.copytree(package_root, target_root)
+            # Keep the Python model definitions and checkpoint together; the
+            # RIFE CLI imports its architecture from the downloaded package.
+            package_root = candidates[0].parent
+            for item in package_root.iterdir():
+                final_item = target_root / item.name
+                if item.is_dir():
+                    shutil.copytree(item, final_item, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(item, final_item)
             shutil.rmtree(staging, ignore_errors=True)
             part.unlink(missing_ok=True)
         else:
@@ -170,8 +163,6 @@ async def start_download(model: str) -> dict:
     if destination.is_file() and destination.stat().st_size >= _MIN_BYTES:
         return {"state": "completed"}
     if model == "rife" and any((_model_dir() / model).rglob("flownet.pkl")):
-        return {"state": "completed"}
-    if model == "film" and (_model_dir() / model / "film_net/Style/saved_model/saved_model.pb").is_file():
         return {"state": "completed"}
     with _lock:
         if _jobs.get(model, {}).get("state") == "downloading":

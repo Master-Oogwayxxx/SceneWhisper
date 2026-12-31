@@ -1,6 +1,7 @@
 """Model downloads should publish only complete checkpoints in the model volume."""
 
 import io
+import zipfile
 
 from src import quality_model_downloads as downloads
 
@@ -44,3 +45,35 @@ def test_short_download_is_not_published(monkeypatch, tmp_path):
     assert not list(tmp_path.rglob("*.pth"))
     assert not list(tmp_path.rglob("*.part"))
     assert downloads._jobs["fastdvdnet"]["state"] == "failed"
+
+
+def test_rife_download_extracts_package_without_deleting_other_model_files(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCENEWHISPER_MODEL_DIR", str(tmp_path))
+    payload = io.BytesIO()
+    with zipfile.ZipFile(payload, "w") as archive:
+        archive.writestr("train_log/flownet.pkl", b"checkpoint")
+        archive.writestr("train_log/RIFE_HDv3.py", b"# model definition")
+    monkeypatch.setattr(downloads, "urlopen", lambda *_args, **_kwargs: FakeResponse(payload.getvalue()))
+    model_root = tmp_path / "rife"
+    model_root.mkdir()
+    (model_root / "keep.txt").write_text("existing")
+    downloads._jobs["rife"] = {"state": "downloading", "percent": 0}
+
+    downloads._download("rife")
+
+    assert (model_root / "flownet.pkl").read_bytes() == b"checkpoint"
+    assert (model_root / "RIFE_HDv3.py").read_bytes() == b"# model definition"
+    assert (model_root / "keep.txt").read_text() == "existing"
+    assert downloads._jobs["rife"]["state"] == "completed"
+
+
+def test_rife_rejects_html_download_response(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCENEWHISPER_MODEL_DIR", str(tmp_path))
+    monkeypatch.setattr(downloads, "urlopen", lambda *_args, **_kwargs: FakeResponse(b"<html>quota</html>" * 10000))
+    downloads._jobs["rife"] = {"state": "downloading", "percent": 0}
+
+    downloads._download("rife")
+
+    assert not list(tmp_path.rglob("flownet.pkl"))
+    assert downloads._jobs["rife"]["state"] == "failed"
+    assert downloads._jobs["rife"]["error"] == "Model server did not return a ZIP archive"

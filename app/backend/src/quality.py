@@ -15,7 +15,7 @@ class QualityConfig(BaseModel):
     denoise_strength: int = Field(5, ge=1, le=20)
     upscale: Literal["off", "ffmpeg", "real_esrgan", "basicvsr_pp"] = "off"
     scale: Literal[2, 4] = 2
-    motion: Literal["off", "rife", "film"] = "off"
+    motion: Literal["off", "rife"] = "off"
     motion_multiplier: Literal[2, 4] = 2
     sharpen: bool = False
     color: bool = False
@@ -35,7 +35,7 @@ def parse_quality_config(raw: str | None) -> QualityConfig:
     return QualityConfig.model_validate_json(raw)
 
 
-MODEL_NAMES = ("fastdvdnet", "real_esrgan", "basicvsr_pp", "rife", "film")
+MODEL_NAMES = ("fastdvdnet", "real_esrgan", "basicvsr_pp", "rife")
 
 
 def _runner_path(name: str) -> str | None:
@@ -70,8 +70,6 @@ def available_models() -> dict[str, bool]:
             has_runner = has_runner and (model_dir / name / checkpoint).is_file()
         elif name == "rife":
             has_runner = has_runner and any((model_dir / name).rglob("flownet.pkl"))
-        elif name == "film":
-            has_runner = has_runner and (model_dir / name / "film_net" / "Style" / "saved_model" / "saved_model.pb").is_file()
         available[name] = has_runner
     return available
 
@@ -158,7 +156,7 @@ async def run_quality_pipeline(
     try:
         for index, (kind, method) in enumerate(steps):
             target = work / f"step-{index}.mkv"
-            if method in ("fastdvdnet", "real_esrgan", "basicvsr_pp", "rife", "film"):
+            if method in ("fastdvdnet", "real_esrgan", "basicvsr_pp", "rife"):
                 runner_scale = config.scale if kind == "upscale" else config.motion_multiplier if kind == "motion" else 1
                 await _model_step(method, current, target, cancel_event, scale=runner_scale)
             else:

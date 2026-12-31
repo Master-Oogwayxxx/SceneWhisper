@@ -12,10 +12,11 @@ services:
       - "8010:8010"
     runtime: nvidia
     volumes:
-      # - /mnt/user/videos:/videos
-      - D:\Git\unRAID\SceneWhisper\videos:/videos
+      - /mnt/user/videos:/videos
       - /mnt/user/appdata/docker-compose-projects/SceneWhisper/data:/data
       - /mnt/user/appdata/docker-compose-projects/SceneWhisper/hf-cache:/root/.cache/huggingface
+      # Keep model code, weights, and executable runner wrappers across rebuilds.
+      - /mnt/user/appdata/docker-compose-projects/SceneWhisper/quality:/opt/quality
     # GPU hosts:
     deploy:
       resources:
@@ -38,6 +39,13 @@ services:
       NVIDIA_DRIVER_CAPABILITIES: compute,utility,video
       HF_HUB_ENABLE_HF_TRANSFER: "1"
       HF_TOKEN: "${HF_TOKEN:-}"
+      # Model choices become available after these runner files are installed.
+      SCENEWHISPER_RIFE_RUNNER: /opt/quality/runners/rife
+      SCENEWHISPER_FILM_RUNNER: /opt/quality/runners/film
+      SCENEWHISPER_FASTDVDNET_RUNNER: /opt/quality/runners/fastdvdnet
+      SCENEWHISPER_BASICVSR_PP_RUNNER: /opt/quality/runners/basicvsr_pp
+      SCENEWHISPER_REAL_ESRGAN_RUNNER: /opt/quality/runners/real_esrgan
+      SCENEWHISPER_MODEL_DIR: /opt/quality/models
     restart: unless-stopped
     networks:
       - scene-whisper

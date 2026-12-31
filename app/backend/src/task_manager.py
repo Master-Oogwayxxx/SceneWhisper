@@ -48,6 +48,7 @@ _DEFAULT_PRIORITY_ORDER = [
     "analyze_frame_pacing",
     "nvenc_frame_pacing",
     "remux",
+    "video_quality",
 ]
 
 
@@ -81,7 +82,8 @@ def _normalize_priority_order(raw_priority) -> list[str]:
                 continue
         if task_type.value not in normalized:
             normalized.append(task_type.value)
-    return normalized or list(_DEFAULT_PRIORITY_ORDER)
+    # Newly added task types should not disappear from older saved priority lists.
+    return [*normalized, *(value for value in _DEFAULT_PRIORITY_ORDER if value not in normalized)]
 
 
 def _should_delete_failed_task(error: str | None) -> bool:
@@ -133,6 +135,7 @@ _STAGE_LABELS: dict[ProcessingStage, str] = {
     ProcessingStage.VIDEO_REMUXING: "video remuxing",
     ProcessingStage.VIDEO_MERGING: "video merging",
     ProcessingStage.SUBTITLE_GENERATION: "subtitle generation",
+    ProcessingStage.VIDEO_QUALITY: "video quality enhancement",
 }
 
 DETECTOR_FALLBACK_ORDER = ["content", "adaptive", "threshold"]
@@ -844,6 +847,8 @@ class TaskManager:
                     task.split_elapsed_seconds = _stage_elapsed_seconds(task, datetime.utcnow())
             elif stage == ProcessingStage.VIDEO_MERGING:
                 task.merge_progress = progress
+            elif stage == ProcessingStage.VIDEO_QUALITY:
+                task.quality_progress = progress
             elif stage == ProcessingStage.SUBTITLE_GENERATION:
                 task.subtitle_progress = progress
                 if progress >= 100.0:
@@ -923,6 +928,7 @@ class TaskManager:
                                 ProcessingStage.VIDEO_REMUXING: task.split_progress,
                                 ProcessingStage.VIDEO_MERGING: task.merge_progress,
                                 ProcessingStage.SUBTITLE_GENERATION: task.subtitle_progress,
+                                ProcessingStage.VIDEO_QUALITY: task.quality_progress,
                             }.get(task.currentStage)
                             or 0.0,
                             1,
@@ -1381,7 +1387,21 @@ class TaskManager:
                 file_id=file_id,
             )
 
-            if task.type in (TaskType.ANALYZE_FRAME_PACING, TaskType.NVENC_FRAME_PACING):
+            if task.type == TaskType.VIDEO_QUALITY:
+                from .quality import parse_quality_config, run_quality_pipeline
+
+                task.currentStage = ProcessingStage.VIDEO_QUALITY
+                task.stageStartedAt = utc_isoformat(datetime.utcnow())
+                await self.update_task_progress(task_id, 0.0, ProcessingStage.VIDEO_QUALITY)
+                output = await run_quality_pipeline(
+                    Path(task.file.path),
+                    parse_quality_config(task.quality_config),
+                    cancel_event,
+                    lambda pct: self.update_task_progress(task_id, pct, ProcessingStage.VIDEO_QUALITY),
+                )
+                await loop.run_in_executor(None, self._track_nvenc_output_file, task, str(output), False)
+
+            elif task.type in (TaskType.ANALYZE_FRAME_PACING, TaskType.NVENC_FRAME_PACING):
                 needs_frame_pacing_repair = task.type == TaskType.NVENC_FRAME_PACING
                 if task.type == TaskType.ANALYZE_FRAME_PACING:
                     from .api.tools import FramePacingAnalysis, _stream_frame_pacing_analysis

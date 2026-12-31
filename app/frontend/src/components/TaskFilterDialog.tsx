@@ -7,7 +7,7 @@ import { Checkbox } from './ui/checkbox'
 import { useState } from 'react'
 import type { DirectoryRecord } from '@/types/types'
 
-export type TaskTypeFilter = 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux'
+export type TaskTypeFilter = 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux' | 'video_quality'
 export type TaskDateRange = 'today' | 'last_7_days' | 'last_30_days' | 'last_year'
 export type TaskFilters = {
   taskType: TaskTypeFilter[]
@@ -107,6 +107,7 @@ const TASK_TYPE_OPTIONS: { value: TaskTypeFilter; label: string }[] = [
   { value: 'analyze_frame_pacing', label: 'Analyze + Frame Pacing Repair' },
   { value: 'nvenc_frame_pacing', label: 'Frame Pacing Repair' },
   { value: 'remux', label: 'Remux' },
+  { value: 'video_quality', label: 'Improve Video Quality' },
 ]
 
 const DATE_RANGE_OPTIONS: { value: TaskDateRange; label: string }[] = [

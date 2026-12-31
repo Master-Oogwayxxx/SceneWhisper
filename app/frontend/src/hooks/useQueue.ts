@@ -18,21 +18,46 @@ export function useQueue(): {
   refresh: () => void
 } {
   const [items, setItems] = useState<DownloadQueueItem[]>([])
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const activeRef = useRef(false)
+  const inFlightRef = useRef(false)
+  const itemsRef = useRef(items)
 
-  const fetch = useCallback(() => {
-    r18Api.getQueue().then(setItems).catch(() => {})
+  const fetch = useCallback(async () => {
+    if (!activeRef.current || inFlightRef.current) return
+    if (timerRef.current) clearTimeout(timerRef.current)
+    inFlightRef.current = true
+    try {
+      const next = await r18Api.getQueue()
+      if (activeRef.current) {
+        itemsRef.current = next
+        setItems(next)
+      }
+    } catch {
+      // Keep the last known queue during transient request failures.
+    } finally {
+      inFlightRef.current = false
+      if (activeRef.current) {
+        // A completed request starts the next interval, so slow responses never overlap.
+        const delay = document.hidden ? IDLE_POLL_MS : hasActiveItems(itemsRef.current) ? ACTIVE_POLL_MS : IDLE_POLL_MS
+        timerRef.current = setTimeout(() => { void fetch() }, delay)
+      }
+    }
   }, [])
 
-  const isActive = items.some((i) => i.status === 'pending' || i.status === 'processing')
-
   useEffect(() => {
-    fetch()
-    intervalRef.current = setInterval(fetch, isActive ? ACTIVE_POLL_MS : IDLE_POLL_MS)
-    return () => {
-      if (intervalRef.current !== null) clearInterval(intervalRef.current)
+    activeRef.current = true
+    void fetch()
+    const onVisibilityChange = () => {
+      if (!document.hidden) void fetch()
     }
-  }, [isActive, fetch])
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      activeRef.current = false
+      if (timerRef.current) clearTimeout(timerRef.current)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [fetch])
 
   const clearDone = useCallback(async (includeFailed = false) => {
     await r18Api.clearDoneQueue(includeFailed)

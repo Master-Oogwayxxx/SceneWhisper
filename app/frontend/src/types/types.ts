@@ -79,7 +79,7 @@ export interface Task {
   id: string
   file?: File
 
-  type: 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux'
+  type: 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux' | 'video_quality'
   status: TaskStatus
   currentStage?: ProcessingStage
 
@@ -87,6 +87,8 @@ export interface Task {
   split_progress: number
   subtitle_progress: number
   merge_progress?: number
+  quality_progress?: number
+  quality_config?: string
 
   subtitleLanguage?: string
   scheduledFor?: Date
@@ -118,7 +120,7 @@ export interface Task {
   merge_input_paths?: string
 }
 
-export type TaskType = 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux'
+export type TaskType = 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux' | 'video_quality'
 
 export interface TaskStats {
   total: number
@@ -130,7 +132,7 @@ export interface TaskStats {
 
 export type TaskStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'paused'
 
-export type ProcessingStage = 'scene_detection' | 'video_splitting' | 'video_reencoding' | 'video_frame_pacing_analysis' | 'video_frame_pacing_repair' | 'video_remuxing' | 'video_merging' | 'subtitle_generation' | 'completed'
+export type ProcessingStage = 'scene_detection' | 'video_splitting' | 'video_reencoding' | 'video_frame_pacing_analysis' | 'video_frame_pacing_repair' | 'video_remuxing' | 'video_merging' | 'video_quality' | 'subtitle_generation' | 'completed'
 
 export interface TasksResponse {
   tasks: Task[]
@@ -196,6 +198,7 @@ export interface TaskTypeStats {
   analyze_frame_pacing?: number
   nvenc_frame_pacing?: number
   remux?: number
+  video_quality?: number
 }
 
 export interface ProcessingStats {
@@ -465,7 +468,7 @@ export interface DirectoryRecord {
 
 export interface AppSettings {
   // App Behavior
-  default_task_type: 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux'
+  default_task_type: 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux' | 'video_quality'
   default_subtitle_language: string
   default_layout: 'grid' | 'tree'
   show_stats_panel: boolean

@@ -23,6 +23,7 @@ class ProcessingStage(str, Enum):
     VIDEO_REMUXING = "video_remuxing"
     VIDEO_MERGING = "video_merging"
     SUBTITLE_GENERATION = "subtitle_generation"
+    VIDEO_QUALITY = "video_quality"
     COMPLETED = "completed"
 
 
@@ -105,6 +106,7 @@ class TaskType(str, Enum):
     ANALYZE_FRAME_PACING = "analyze_frame_pacing"
     NVENC_FRAME_PACING = "nvenc_frame_pacing"
     REMUX = "remux"
+    VIDEO_QUALITY = "video_quality"
 
 
 class ScheduleInterval(str, Enum):
@@ -319,6 +321,8 @@ class Task(BaseModel):
     delete_video_after_completion: Optional[bool] = False
     nvenc_overwrite_original: Optional[bool] = False
     merge_input_paths: Optional[str] = None
+    quality_config: Optional[str] = None
+    quality_progress: float = 0.0
 
 
 class DirectoryRequest(BaseModel):
@@ -360,6 +364,7 @@ class TaskTypeStats(BaseModel):
     analyze_frame_pacing: int
     nvenc_frame_pacing: int
     remux: int
+    video_quality: int = 0
 
 
 class ProcessingStats(BaseModel):

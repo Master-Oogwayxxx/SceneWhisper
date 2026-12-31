@@ -65,6 +65,10 @@ class BulkPauseRequest(BaseModel):
     task_ids: list[str]
 
 
+class BulkDeleteRequest(BaseModel):
+    task_ids: list[str]
+
+
 class BulkAddVideoRequest(BaseModel):
     tasks: list[Task]
 
@@ -173,6 +177,13 @@ async def _add_task_video(
 ):
     """Validate and add one video task, optionally deferring queue persistence."""
     path = Path(task.file.path)
+    if task.type == TaskType.VIDEO_QUALITY:
+        from ..quality import parse_quality_config, validate_runners
+
+        try:
+            validate_runners(parse_quality_config(task.quality_config))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     loop = asyncio.get_running_loop()
     _s = settings_record or await loop.run_in_executor(None, get_settings)
@@ -270,6 +281,7 @@ async def _add_task_video(
             scene_detector=task.scene_detector,
             delete_video_after_completion=task.delete_video_after_completion,
             nvenc_overwrite_original=task.nvenc_overwrite_original,
+            quality_config=task.quality_config,
         )
 
         queued, existing_task = await task_manager.add_task(
@@ -306,6 +318,14 @@ async def _add_task_video(
     except Exception as e:
         logger.error(f"Error adding task: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to add task for {path}: {str(e)}")
+
+
+@router.get("/tasks/quality-models")
+async def get_quality_models():
+    """Let the creation dialog distinguish installed model runners from unavailable ones."""
+    from ..quality import available_models
+
+    return available_models()
 
 
 @router.post("/tasks/add_video")
@@ -501,6 +521,20 @@ async def unpause_task_endpoint(task_id: str):
         return {"message": "Task unpaused", "task": updated_task}
 
     raise HTTPException(status_code=500, detail="Failed to unpause task")
+
+
+@router.post("/tasks/bulk-delete")
+async def bulk_delete_tasks(body: BulkDeleteRequest):
+    """Delete selected tasks in one request while preserving manager cleanup."""
+    deleted = 0
+    failed_ids = []
+    for task_id in dict.fromkeys(body.task_ids):
+        # The manager also evicts cached tasks; a database-only bulk delete would leave stale state.
+        if task_manager.get_task(task_id) and task_manager.delete_task(task_id):
+            deleted += 1
+        else:
+            failed_ids.append(task_id)
+    return {"deleted": deleted, "failed_ids": failed_ids}
 
 
 @router.delete("/tasks/{task_id}")

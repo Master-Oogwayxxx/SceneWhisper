@@ -889,11 +889,22 @@ def _ensure_file_normalized_video_code_column() -> None:
                 )
 
 
+def _ensure_quality_task_columns() -> None:
+    """Add persisted quality options to databases created before this task type."""
+    with engine.begin() as conn:
+        existing = {row[1] for row in conn.execute(text("PRAGMA table_info(tasks)"))}
+        if "quality_config" not in existing:
+            conn.execute(text("ALTER TABLE tasks ADD COLUMN quality_config TEXT"))
+        if "quality_progress" not in existing:
+            conn.execute(text("ALTER TABLE tasks ADD COLUMN quality_progress FLOAT DEFAULT 0"))
+
+
 def init_db():
     """Initialize database tables"""
     from ..log_handler import mark_db_ready
 
     Base.metadata.create_all(bind=engine)
+    _ensure_quality_task_columns()
     _ensure_metadata_provider_column()
     _ensure_pagination_settings_columns()
     _ensure_ignore_patterns_column()

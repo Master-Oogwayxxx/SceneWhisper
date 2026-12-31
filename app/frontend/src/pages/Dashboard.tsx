@@ -513,12 +513,12 @@ export const Dashboard = ({ tab, setTab, statsMinimized, highlightedTaskId, high
 
   const handleBulkDeleteTasks = async (tasks: Task[]) => {
     setBulkDeleteProgress({ open: true, total: tasks.length, done: 0, failed: 0 });
-    let failed = 0;
-    await Promise.allSettled(tasks.map(t =>
-      taskApi.deleteTask(t.id)
-        .then(() => setBulkDeleteProgress(p => ({ ...p, done: p.done + 1 })))
-        .catch(() => { failed++; setBulkDeleteProgress(p => ({ ...p, done: p.done + 1, failed: p.failed + 1 })); })
-    ));
+    try {
+      const result = await taskApi.bulkDeleteTasks(tasks.map(t => t.id));
+      setBulkDeleteProgress(p => ({ ...p, done: tasks.length, failed: result.failed_ids.length }));
+    } catch {
+      setBulkDeleteProgress(p => ({ ...p, done: tasks.length, failed: tasks.length }));
+    }
     queryClient.invalidateQueries({ queryKey: ['tasks'] });
     queryClient.invalidateQueries({ queryKey: ['stats'] });
   };
@@ -923,6 +923,7 @@ export const Dashboard = ({ tab, setTab, statsMinimized, highlightedTaskId, high
             ? (LANGUAGE_CODE_TO_NAME[editTask.subtitleLanguage] ?? editTask.subtitleLanguage)
             : undefined}
           initialNvencOverwriteOriginal={editTask.nvenc_overwrite_original}
+          initialQualityConfig={editTask.quality_config}
         />
       )}
 
@@ -944,6 +945,7 @@ export const Dashboard = ({ tab, setTab, statsMinimized, highlightedTaskId, high
           initialDeleteVideoAfterCompletion={rerunSourceTask.delete_video_after_completion}
           initialNvencOverwriteOriginal={rerunSourceTask.nvenc_overwrite_original}
           initialSceneDetector={rerunSourceTask.scene_detector}
+          initialQualityConfig={rerunSourceTask.quality_config}
           dialogTitle="Rerun"
           submitLabel="Rerun Task"
         />

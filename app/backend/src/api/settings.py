@@ -16,6 +16,24 @@ from ..utils import calculate_next_run, utc_isoformat
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
+
+@router.get("/quality-models")
+async def quality_model_status():
+    from ..quality_model_downloads import list_models
+
+    return await asyncio.to_thread(list_models)
+
+
+@router.post("/quality-models/{model}/download")
+async def download_quality_model(model: str):
+    from ..quality_model_downloads import start_download
+
+    try:
+        return await start_download(model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 _JSON_FIELDS = {
     "ignore_patterns",
     "selected_scan_directories",

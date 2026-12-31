@@ -41,7 +41,7 @@ def _task_priority_order_clause():
     settings = get_settings()
     default_order = [
         "all", "merge", "subtitle", "split", "scene",
-        "analyze_frame_pacing", "nvenc_frame_pacing", "remux",
+        "analyze_frame_pacing", "nvenc_frame_pacing", "remux", "video_quality",
     ]
     raw_priority = settings.task_type_priority
     try:
@@ -61,7 +61,7 @@ def _task_priority_order_clause():
                 continue
         if task_type.value not in priority_order:
             priority_order.append(task_type.value)
-    priority_order = priority_order or default_order
+    priority_order = [*priority_order, *(value for value in default_order if value not in priority_order)]
     # SQLEnum persists member names (SPLIT), while settings use values (split).
     ranks = {TaskType(task_type).name: rank for rank, task_type in enumerate(priority_order)}
     return case(
@@ -192,6 +192,8 @@ def record_to_task(record: TaskRecord, file_record: FileRecord = None) -> Task:
         delete_video_after_completion=record.delete_video_after_completion or False,
         nvenc_overwrite_original=record.nvenc_overwrite_original or False,
         merge_input_paths=record.merge_input_paths,
+        quality_config=record.quality_config,
+        quality_progress=record.quality_progress or 0.0,
     )
 
 
@@ -241,6 +243,8 @@ def create_task(task: Task) -> Task:
             delete_video_after_completion=task.delete_video_after_completion or False,
             nvenc_overwrite_original=task.nvenc_overwrite_original or False,
             merge_input_paths=task.merge_input_paths,
+            quality_config=task.quality_config,
+            quality_progress=task.quality_progress,
         )
         db.add(record)
         db.commit()
@@ -383,6 +387,7 @@ def update_task(task: Task) -> Task:
             record.split_progress = task.split_progress
             record.subtitle_progress = task.subtitle_progress
             record.merge_progress = task.merge_progress
+            record.quality_progress = task.quality_progress
             record.current_stage = task.currentStage
             record.error = task.error
             record.started_at = datetime.fromisoformat(task.startedAt) if task.startedAt else None
@@ -845,6 +850,7 @@ def get_overview_stats() -> dict:
         analyze_frame_pacing_count = db.query(TaskRecord).filter(TaskRecord.type == TaskType.ANALYZE_FRAME_PACING).count()
         nvenc_frame_pacing_count = db.query(TaskRecord).filter(TaskRecord.type == TaskType.NVENC_FRAME_PACING).count()
         remux_count = db.query(TaskRecord).filter(TaskRecord.type == TaskType.REMUX).count()
+        video_quality_count = db.query(TaskRecord).filter(TaskRecord.type == TaskType.VIDEO_QUALITY).count()
 
         # Rates
         success_rate = (completed / (completed + failed) * 100) if (completed + failed) > 0 else 0.0
@@ -1020,6 +1026,7 @@ def get_overview_stats() -> dict:
                 "analyze_frame_pacing": analyze_frame_pacing_count,
                 "nvenc_frame_pacing": nvenc_frame_pacing_count,
                 "remux": remux_count,
+                "video_quality": video_quality_count,
             },
                 "success_rate": success_rate,
                 "error_rate": error_rate,
@@ -1079,7 +1086,7 @@ def get_overview_stats() -> dict:
         return {
             "processing": {
                 "total": 0, "queued": 0, "processing": 0, "completed": 0, "failed": 0, "cancelled": 0,
-                "by_type": {"scene": 0, "split": 0, "subtitle": 0, "all": 0, "merge": 0, "analyze_frame_pacing": 0, "nvenc_frame_pacing": 0, "remux": 0},
+                "by_type": {"scene": 0, "split": 0, "subtitle": 0, "all": 0, "merge": 0, "analyze_frame_pacing": 0, "nvenc_frame_pacing": 0, "remux": 0, "video_quality": 0},
                 "success_rate": 0.0, "error_rate": 0.0,
                 "avg_elapsed_seconds": None, "min_elapsed_seconds": None, "max_elapsed_seconds": None,
                 "total_scenes_generated": 0, "total_splits_generated": 0,

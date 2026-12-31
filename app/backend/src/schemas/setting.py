@@ -92,7 +92,7 @@ class SettingRecord(Base):
     selected_scan_directories = Column(Text, nullable=True)  # JSON list of dir names, null = scan all
 
     # Queue Priority
-    task_type_priority = Column(String, nullable=True, default='["all","merge","subtitle","split","scene","analyze_frame_pacing","nvenc_frame_pacing","remux"]')
+    task_type_priority = Column(String, nullable=True, default='["all","merge","subtitle","split","scene","analyze_frame_pacing","nvenc_frame_pacing","remux","video_quality"]')
 
     # Saved file browser filter presets (JSON array)
     saved_file_filters = Column(Text, nullable=True)

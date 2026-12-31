@@ -4,6 +4,11 @@ import type { TaskFilters } from '@/components/TaskFilterDialog'
 import { API_BASE, apiUrl } from '@/api/client'
 
 export const taskApi = {
+  async getQualityModels(): Promise<Record<string, boolean>> {
+    const res = await fetch(`${API_BASE}/tasks/quality-models`)
+    if (!res.ok) throw new Error('Failed to load quality models')
+    return res.json()
+  },
   async getFileBadgeTasks(signal?: AbortSignal): Promise<Task[]> {
     const res = await fetch(`${API_BASE}/tasks/file-badges`, { signal })
     if (!res.ok) {
@@ -76,6 +81,16 @@ export const taskApi = {
     if (!res.ok) {
       throw new Error('Failed to delete task')
     }
+  },
+
+  async bulkDeleteTasks(taskIds: string[]): Promise<{ deleted: number; failed_ids: string[] }> {
+    const res = await fetch(`${API_BASE}/tasks/bulk-delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_ids: taskIds }),
+    })
+    if (!res.ok) throw new Error('Failed to delete tasks')
+    return res.json()
   },
 
   async addTaskDirectory(task: Task): Promise<AddTaskResponse> {

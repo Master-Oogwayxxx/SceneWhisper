@@ -47,6 +47,9 @@ class TaskRecord(Base):
     delete_video_after_completion = Column(Boolean, default=False, nullable=False)
     nvenc_overwrite_original = Column(Boolean, default=False, nullable=False)
     merge_input_paths = Column(String, nullable=True)
+    # The pipeline is stored per task so queued work survives settings changes and restarts.
+    quality_config = Column(String, nullable=True)
+    quality_progress = Column(Float, default=0.0)
     queue_position = Column(Integer, nullable=True)
 
     file = relationship("FileRecord", back_populates="tasks")

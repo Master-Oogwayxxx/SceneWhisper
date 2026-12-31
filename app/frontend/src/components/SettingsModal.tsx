@@ -38,6 +38,7 @@ import { toast } from 'sonner'
 import { cn, formatUtcTimestampToLocal } from '@/lib/utils'
 import { TaskTypePrioritySettings } from './TaskTypePrioritySettings'
 import { ProcessingHoursSettings } from './ProcessingHoursSettings'
+import { QualityModelsSection } from './QualityModelsSection'
 
 interface SettingsModalProps {
   open: boolean
@@ -1681,6 +1682,7 @@ export function SettingsModal({ open, onOpenChange }: SettingsModalProps) {
               </TabsContent>
 
               <TabsContent value="processing" className="mt-2 sm:mt-4">
+                <QualityModelsSection />
                 <SettingRow label="Task poll interval (ms)">
                   <Input type="number" min={500} step={500} value={settings.task_poll_interval_ms}
                     onChange={(e) => patchSettings({ task_poll_interval_ms: Number(e.target.value) })} className={cn(compactInputClass, "w-20 sm:w-24")} />

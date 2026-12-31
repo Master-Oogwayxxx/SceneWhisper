@@ -27,6 +27,8 @@ import { toast } from 'sonner';
 import { Checkbox } from './ui/checkbox';
 import { useSettings } from '@/hooks/useSettings';
 import { useMergeTask } from '@/hooks/useTasks';
+import { DEFAULT_QUALITY, QualityOptions, type QualityConfig } from './QualityOptions';
+import { taskApi } from '@/api/tasks';
 
 // Helper functions and utilities (non-component code)
 
@@ -96,7 +98,7 @@ function getMergeValidationError(files: File[]): string | null {
   return null
 }
 
-type TaskDialogTaskType = 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux';
+type TaskDialogTaskType = 'scene' | 'split' | 'subtitle' | 'all' | 'merge' | 'analyze_frame_pacing' | 'nvenc_frame_pacing' | 'remux' | 'video_quality';
 
 interface TaskDialogProps {
   open: boolean;
@@ -117,6 +119,7 @@ interface TaskDialogProps {
   initialDeleteVideoAfterCompletion?: boolean;
   initialNvencOverwriteOriginal?: boolean;
   initialSceneDetector?: string;
+  initialQualityConfig?: string;
   dialogTitle?: string;
   submitLabel?: string;
 }
@@ -240,7 +243,7 @@ function DirectoryTreeNode({
   );
 }
 
-export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, selectedFiles = [], tasks = [], onCreateTask, onCreateTasks, onTaskCreated, directoryTree, initialTaskType, initialLanguage, initialOverwriteScenes, initialOverwriteSplit, initialOverwriteSubtitles, initialDeleteVideoAfterCompletion, initialNvencOverwriteOriginal, initialSceneDetector, dialogTitle, submitLabel }: TaskDialogProps) {
+export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, selectedFiles = [], tasks = [], onCreateTask, onCreateTasks, onTaskCreated, directoryTree, initialTaskType, initialLanguage, initialOverwriteScenes, initialOverwriteSplit, initialOverwriteSubtitles, initialDeleteVideoAfterCompletion, initialNvencOverwriteOriginal, initialSceneDetector, initialQualityConfig, dialogTitle, submitLabel }: TaskDialogProps) {
   const { settings } = useSettings();
   const mergeMutation = useMergeTask();
   const [taskType, setTaskType] = useState<TaskDialogTaskType | null>(initialTaskType ?? null);
@@ -258,11 +261,23 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
   const [expandedDirectories, setExpandedDirectories] = useState<Set<string>>(new Set());
   const [showDirectoryTree, setShowDirectoryTree] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [qualityConfig, setQualityConfig] = useState<QualityConfig>(DEFAULT_QUALITY);
+  const [qualityModels, setQualityModels] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (open && taskType === 'video_quality') {
+      void taskApi.getQualityModels().then(setQualityModels).catch(() => setQualityModels({}));
+    }
+  }, [open, taskType]);
 
   // Reset taskType and language when dialog opens (handles prop changes between opens)
   useEffect(() => {
     if (open) {
       setTaskType(initialTaskType ?? null);
+      try {
+        setQualityConfig(initialQualityConfig ? { ...DEFAULT_QUALITY, ...JSON.parse(initialQualityConfig) } : DEFAULT_QUALITY);
+      } catch {
+        setQualityConfig(DEFAULT_QUALITY);
+      }
       setLanguage(initialLanguage ?? LANGUAGE_CODE_TO_NAME[settings.default_subtitle_language] ?? 'English');
       setSceneDetector(initialSceneDetector ?? '');
       setOverwriteScenes(initialOverwriteScenes ?? false);
@@ -273,7 +288,7 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
       setDeleteVideoAfterCompletion(initialDeleteVideoAfterCompletion ?? false);
       setNvencOverwriteOriginal(initialNvencOverwriteOriginal ?? true);
     }
-  }, [open, initialTaskType, initialLanguage, initialSceneDetector, initialOverwriteScenes, initialOverwriteSplit, initialOverwriteSubtitles, initialDeleteVideoAfterCompletion, initialNvencOverwriteOriginal, settings.default_subtitle_language]);
+  }, [open, initialTaskType, initialLanguage, initialSceneDetector, initialQualityConfig, initialOverwriteScenes, initialOverwriteSplit, initialOverwriteSubtitles, initialDeleteVideoAfterCompletion, initialNvencOverwriteOriginal, settings.default_subtitle_language]);
 
   // Initialize expanded directories to show first level by default
   useEffect(() => {
@@ -344,9 +359,10 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
             bypass_split_guard: bypassSplitGuard,
             bypass_scene_count_guard: bypassSceneCountGuard,
             overwrite_subtitles: overwriteSubtitles,
-            scene_detector: sceneDetector || settings.scene_detector,
-            delete_video_after_completion: deleteVideoAfterCompletion,
+            scene_detector: ['scene', 'split', 'all'].includes(taskType) ? sceneDetector || settings.scene_detector : undefined,
+            delete_video_after_completion: taskType === 'video_quality' ? false : deleteVideoAfterCompletion,
             nvenc_overwrite_original: nvencOverwriteOriginal,
+            quality_config: taskType === 'video_quality' ? JSON.stringify(qualityConfig) : undefined,
         }));
 
         // The server may scan large directories before accepting a task; keep the
@@ -608,6 +624,7 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
                     { value: 'analyze_frame_pacing', label: 'Analyze + Frame Pacing Repair', icon: SearchCheck, tooltip: 'Analyze frame pacing first, then repair only suspect videos' },
                     { value: 'nvenc_frame_pacing', label: 'Frame Pacing Repair', icon: RefreshCcw, tooltip: 'Normalize timestamps and frame pacing with NVENC' },
                     { value: 'remux', label: 'Remux', icon: Shuffle, tooltip: 'Rewrite the container with stream copy only' },
+                    { value: 'video_quality', label: 'Improve Video Quality', icon: Wand2, tooltip: 'Denoise, upscale, interpolate, and encode' },
                   ].map((option) => (
                     <Tooltip key={option.value}>
                       <TooltipTrigger asChild>
@@ -634,6 +651,7 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
               </RadioGroup>
             </TooltipProvider>
           </div>
+          {taskType === 'video_quality' && <QualityOptions value={qualityConfig} onChange={setQualityConfig} models={qualityModels} />}
 
           {/* Language Selection */}
           {taskType === 'subtitle' || taskType === 'all' ? (
@@ -656,7 +674,7 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
           ) : null}
 
           {/* Overwrite Stage Checkboxes */}
-          {taskType !== null && taskType !== 'merge' && taskType !== 'analyze_frame_pacing' && taskType !== 'nvenc_frame_pacing' && taskType !== 'remux' && localFiles.length > 0 && (
+          {taskType !== null && taskType !== 'merge' && taskType !== 'analyze_frame_pacing' && taskType !== 'nvenc_frame_pacing' && taskType !== 'remux' && taskType !== 'video_quality' && localFiles.length > 0 && (
             <div className="p-3 rounded-lg bg-secondary/30 space-y-2">
               <p className="text-sm font-medium">Overwrite Existing:</p>
               <div className="space-y-2">
@@ -745,7 +763,7 @@ export function TaskDialog({ open, onOpenChange, selectedFile, setSelectedFile, 
           )}
 
           {/* Delete source video after completion */}
-          {taskType !== null && taskType !== 'merge' && taskType !== 'analyze_frame_pacing' && taskType !== 'nvenc_frame_pacing' && taskType !== 'remux' && (
+          {taskType !== null && taskType !== 'merge' && taskType !== 'analyze_frame_pacing' && taskType !== 'nvenc_frame_pacing' && taskType !== 'remux' && taskType !== 'video_quality' && (
             <div className="flex items-center justify-between gap-4 py-1">
               <label
                 htmlFor="delete-video-after-completion"

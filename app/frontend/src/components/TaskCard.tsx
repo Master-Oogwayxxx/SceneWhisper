@@ -1,4 +1,4 @@
-import { Clock, CheckCircle2, AlertCircle, Loader2, Scissors, Subtitles, Delete, FileText, ClockIcon, MoreVertical, ScanSearch, Film, Folder, Pause, Play, Monitor, Copy, Check, Ban, RefreshCcw, Shuffle, SearchCheck } from 'lucide-react';
+import { Clock, CheckCircle2, AlertCircle, Loader2, Scissors, Subtitles, Delete, FileText, ClockIcon, MoreVertical, ScanSearch, Film, Folder, Pause, Play, Monitor, Copy, Check, Ban, RefreshCcw, Shuffle, SearchCheck, Wand2 } from 'lucide-react';
 import { Task } from '@/types/types';
 import { cn, copyTextToClipboard, formatFileSize } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
@@ -92,6 +92,7 @@ const typeConfig = {
   analyze_frame_pacing: { icon: SearchCheck, label: 'Analyze + Frame Pacing Repair' },
   nvenc_frame_pacing: { icon: RefreshCcw, label: 'Frame Pacing Repair' },
   remux: { icon: Shuffle, label: 'Remux' },
+  video_quality: { icon: Wand2, label: 'Improve Video Quality' },
 };
 
 const formatDate = (date: string | Date) => {
@@ -717,6 +718,15 @@ export function TaskCard({ task, isSelected = false, onSelect, onCancelTask, onD
                       <span className="w-9 text-right text-xs text-muted-foreground sm:w-10 sm:text-sm">
                         {`${Math.round(task.split_progress)}%`}
                       </span>
+                    </div>
+                  </div>
+                )}
+                {task.currentStage === 'video_quality' && (
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs font-medium text-foreground sm:text-sm">Improving Video Quality</span>
+                    <div className="flex items-center gap-2">
+                      <Progress value={task.quality_progress ?? 0} className="h-2 flex-1" />
+                      <span className="w-9 text-right text-xs text-muted-foreground sm:w-10 sm:text-sm">{Math.round(task.quality_progress ?? 0)}%</span>
                     </div>
                   </div>
                 )}

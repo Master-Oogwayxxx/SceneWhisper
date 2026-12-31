@@ -56,12 +56,17 @@ RUN python3.11 -m venv /opt/quality/envs/quality_torch \
     && /opt/quality/envs/quality_torch/bin/pip install --no-cache-dir \
        opencv-python-headless numpy tqdm scikit-image
 
+# Pin MMCV to the CUDA wheel built for this Torch version; this runtime image
+# has no CUDA compiler for MIM's source-build fallback.
 RUN python3.11 -m venv /opt/quality/envs/basicvsr_pp \
     && /opt/quality/envs/basicvsr_pp/bin/pip install --no-cache-dir \
-       torch torchvision --index-url https://download.pytorch.org/whl/cu121 \
+       torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu121 \
     && /opt/quality/envs/basicvsr_pp/bin/pip install --no-cache-dir \
        openmim opencv-python-headless \
-    && /opt/quality/envs/basicvsr_pp/bin/mim install 'mmcv>=2.0.0' mmengine mmagic
+    && /opt/quality/envs/basicvsr_pp/bin/pip install --no-cache-dir \
+       mmcv==2.1.0 -f https://download.openmmlab.com/mmcv/dist/cu121/torch2.1/index.html \
+    && /opt/quality/envs/basicvsr_pp/bin/pip install --no-cache-dir \
+       mmengine mmagic
 
 RUN mkdir -p /opt/quality/src /opt/quality/runners /opt/quality/models \
     && git clone --depth 1 https://github.com/hzwer/Practical-RIFE.git /opt/quality/src/rife \

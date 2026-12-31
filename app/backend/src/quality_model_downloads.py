@@ -2,14 +2,14 @@
 
 import asyncio
 import os
+import shutil
 import threading
 from pathlib import Path
 from urllib.request import Request, urlopen
 
 
-# Only publisher-hosted, direct checkpoint files are downloaded automatically.
-# RIFE and FILM publish model packages through Google Drive, which need manual
-# extraction and matching runtime code rather than a single checkpoint file.
+# Direct checkpoints and model packages are stored under the persistent model
+# volume. RIFE/FILM archives are unpacked atomically into their expected trees.
 MODELS = {
     "fastdvdnet": {
         "name": "FastDVDnet",
@@ -31,12 +31,16 @@ MODELS = {
     },
     "rife": {
         "name": "RIFE",
-        "url": None,
+        "url": "https://drive.usercontent.google.com/download?id=1ZKjcbmt1hypiFprJPIKW0Tt0lr_2i7bg&export=download&confirm=t",
+        "filename": "RIFEv4.25_0919.zip",
+        "archive": True,
         "source": "https://github.com/hzwer/Practical-RIFE#installation",
     },
     "film": {
         "name": "FILM",
-        "url": None,
+        "url": "https://drive.usercontent.google.com/download?id=1q8110-qp225asX3DQvZnfLfJPkCHmDpy&export=download&confirm=t",
+        "filename": "film-models.zip",
+        "archive": True,
         "source": "https://github.com/google-research/frame-interpolation#pre-trained-models",
     },
 }
@@ -63,8 +67,21 @@ def list_models() -> list[dict]:
     result = []
     for key, spec in MODELS.items():
         runner = os.getenv(f"SCENEWHISPER_{key.upper()}_RUNNER")
+        if key == "real_esrgan":
+            bundled = Path("/opt/quality/runners/real_esrgan")
+            source_tree = Path(__file__).resolve().parents[3] / "docker" / "unraid" / "quality-runners" / "real_esrgan"
+            if not runner and bundled.is_file():
+                runner = str(bundled)
+            elif not runner and source_tree.is_file():
+                runner = str(source_tree)
+        if not runner or not Path(runner).is_file():
+            runner = None
         destination = _destination(key) if spec["url"] else None
-        downloaded = bool(destination and destination.is_file() and destination.stat().st_size >= _MIN_BYTES)
+        if spec.get("archive"):
+            marker = _model_dir() / key / ("flownet.pkl" if key == "rife" else "film_net/Style/saved_model/saved_model.pb")
+            downloaded = marker.is_file() if key == "film" else any((_model_dir() / key).rglob("flownet.pkl"))
+        else:
+            downloaded = bool(destination and destination.is_file() and destination.stat().st_size >= _MIN_BYTES)
         job = jobs.get(key, {})
         result.append({
             "id": key,
@@ -101,7 +118,41 @@ def _download(model: str) -> None:
                     _jobs[model]["percent"] = min(99, round(100 * received / length)) if length else None
         if received < _MIN_BYTES or length and received != length:
             raise ValueError("Model download was incomplete or invalid")
-        part.replace(destination)
+        if spec.get("archive"):
+            import zipfile
+
+            staging = destination.parent / f".{model}-extracting"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.rmtree(staging, ignore_errors=True)
+            staging.mkdir()
+            with zipfile.ZipFile(part) as archive:
+                root = staging.resolve()
+                for entry in archive.infolist():
+                    target = (staging / entry.filename).resolve()
+                    if root not in target.parents and target != root:
+                        raise ValueError("Model archive contains an unsafe path")
+                archive.extractall(staging)
+            candidates = list(staging.rglob("flownet.pkl" if model == "rife" else "saved_model.pb"))
+            if not candidates:
+                raise ValueError("Downloaded archive does not contain the expected model files")
+            target_root = _model_dir() / model
+            if model == "film":
+                # Preserve film_net/... layout when the archive contains it.
+                package_root = staging / "film_net"
+                if not package_root.exists():
+                    package_root = candidates[0].parents[2]
+                shutil.rmtree(target_root, ignore_errors=True)
+                shutil.copytree(package_root, target_root / "film_net")
+            else:
+                # Keep the Python model definitions and checkpoint together; the
+                # RIFE CLI imports its architecture from the downloaded package.
+                package_root = candidates[0].parent
+                shutil.rmtree(target_root, ignore_errors=True)
+                shutil.copytree(package_root, target_root)
+            shutil.rmtree(staging, ignore_errors=True)
+            part.unlink(missing_ok=True)
+        else:
+            part.replace(destination)
         with _lock:
             _jobs[model] = {"state": "completed", "percent": 100, "error": None}
     except Exception as exc:
@@ -117,6 +168,10 @@ async def start_download(model: str) -> dict:
         raise ValueError("This model requires manual installation from its publisher")
     destination = _destination(model)
     if destination.is_file() and destination.stat().st_size >= _MIN_BYTES:
+        return {"state": "completed"}
+    if model == "rife" and any((_model_dir() / model).rglob("flownet.pkl")):
+        return {"state": "completed"}
+    if model == "film" and (_model_dir() / model / "film_net/Style/saved_model/saved_model.pb").is_file():
         return {"state": "completed"}
     with _lock:
         if _jobs.get(model, {}).get("state") == "downloading":

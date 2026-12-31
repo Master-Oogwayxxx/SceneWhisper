@@ -7,7 +7,7 @@ import threading
 
 import pytest
 
-from src.quality import QualityConfig, parse_quality_config, run_quality_pipeline
+from src.quality import QualityConfig, parse_quality_config, run_quality_pipeline, validate_runners
 
 
 def test_quality_options_require_a_step():
@@ -16,6 +16,21 @@ def test_quality_options_require_a_step():
     assert parse_quality_config('{"denoise":"ffmpeg"}').denoise == "ffmpeg"
     with pytest.raises(ValueError):
         parse_quality_config('{"upscale":"unknown"}')
+
+
+def test_real_esrgan_requires_both_runner_and_downloaded_weights(monkeypatch, tmp_path):
+    runner = tmp_path / "runner"
+    runner.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    monkeypatch.setenv("SCENEWHISPER_REAL_ESRGAN_RUNNER", str(runner))
+    monkeypatch.setenv("SCENEWHISAN_MODEL_DIR", str(tmp_path / "models"))
+    monkeypatch.setenv("SCENEWHISPER_MODEL_DIR", str(tmp_path / "models"))
+    config = QualityConfig(upscale="real_esrgan")
+    with pytest.raises(ValueError, match="weights"):
+        validate_runners(config)
+    model_dir = tmp_path / "models" / "real_esrgan"
+    model_dir.mkdir(parents=True)
+    (model_dir / "realesr-general-x4v3.pth").write_bytes(b"weights")
+    validate_runners(config)
 
 
 @pytest.mark.asyncio

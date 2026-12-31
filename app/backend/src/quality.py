@@ -38,20 +38,56 @@ def parse_quality_config(raw: str | None) -> QualityConfig:
 MODEL_NAMES = ("fastdvdnet", "real_esrgan", "basicvsr_pp", "rife", "film")
 
 
+def _runner_path(name: str) -> str | None:
+    configured = os.getenv(f"SCENEWHISPER_{name.upper()}_RUNNER")
+    if configured:
+        return configured
+    # The Unraid image bundles the adapters; availability also checks their
+    # persistent model files below.
+    bundled = Path("/opt/quality/runners") / name
+    if bundled.is_file():
+        return str(bundled)
+    # Native development environments can use the same wrapper checked into
+    # the Unraid packaging tree, with dependencies installed in that venv.
+    source_tree = Path(__file__).resolve().parents[3] / "docker" / "unraid" / "quality-runners" / name
+    return str(source_tree) if source_tree.is_file() else None
+
+
 def available_models() -> dict[str, bool]:
-    """Report only runners that have been explicitly installed by the host."""
-    return {
-        name: bool(path and Path(path).is_file())
-        for name in MODEL_NAMES
-        for path in (os.getenv(f"SCENEWHISPER_{name.upper()}_RUNNER"),)
+    """Report models whose runner and required downloaded checkpoint exist."""
+    model_dir = Path(os.getenv("SCENEWHISPER_MODEL_DIR", "/opt/quality/models"))
+    checkpoint_names = {
+        "real_esrgan": "realesr-general-x4v3.pth",
+        "fastdvdnet": "model.pth",
+        "basicvsr_pp": "basicvsr_plusplus_c64n7_8x1_600k_reds4_20210217-db622b2f.pth",
     }
+    available = {}
+    for name in MODEL_NAMES:
+        runner = _runner_path(name)
+        has_runner = bool(runner and Path(runner).is_file())
+        checkpoint = checkpoint_names.get(name)
+        if checkpoint:
+            has_runner = has_runner and (model_dir / name / checkpoint).is_file()
+        elif name == "rife":
+            has_runner = has_runner and any((model_dir / name).rglob("flownet.pkl"))
+        elif name == "film":
+            has_runner = has_runner and (model_dir / name / "film_net" / "Style" / "saved_model" / "saved_model.pb").is_file()
+        available[name] = has_runner
+    return available
 
 
 def validate_runners(config: QualityConfig) -> None:
     available = available_models()
-    missing = [name for name in (config.denoise, config.upscale, config.motion) if name in available and not available[name]]
+    missing = sorted({name for name in (config.denoise, config.upscale, config.motion) if name in available and not available[name]})
     if missing:
-        raise ValueError("Model runner not installed: " + ", ".join(missing))
+        raise ValueError("Model runner not installed or weights are missing: " + ", ".join(missing))
+    # Current downloadable checkpoints are usable only through their matching
+    # runner. Avoid accepting a task that would fail after reaching the worker.
+    for name in (config.denoise, config.upscale, config.motion):
+        if name not in available:
+            continue
+        if not available[name]:
+            raise ValueError(f"{name} runner is unavailable")
 
 
 async def _run_command(args: list[str], cancel_event: threading.Event, cwd: Path | None = None) -> None:
@@ -89,7 +125,7 @@ async def _model_step(model: str, source: Path, target: Path, cancel_event: thre
     because their weights and runtimes are large and hardware-specific.
     """
     variable = f"SCENEWHISPER_{model.upper()}_RUNNER"
-    executable = os.getenv(variable)
+    executable = _runner_path(model)
     if not executable or not Path(executable).is_file():
         raise RuntimeError(f"{model} requires {variable} to point to an installed model runner")
     await _run_command([executable, "--input", str(source), "--output", str(target), "--scale", str(scale)], cancel_event)
@@ -123,7 +159,8 @@ async def run_quality_pipeline(
         for index, (kind, method) in enumerate(steps):
             target = work / f"step-{index}.mkv"
             if method in ("fastdvdnet", "real_esrgan", "basicvsr_pp", "rife", "film"):
-                await _model_step(method, current, target, cancel_event, scale=config.scale if kind == "upscale" else config.motion_multiplier)
+                runner_scale = config.scale if kind == "upscale" else config.motion_multiplier if kind == "motion" else 1
+                await _model_step(method, current, target, cancel_event, scale=runner_scale)
             else:
                 filters: list[str] = []
                 if kind == "denoise":

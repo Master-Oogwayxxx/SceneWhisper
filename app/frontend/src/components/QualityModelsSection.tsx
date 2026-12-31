@@ -61,6 +61,7 @@ export function QualityModelsSection() {
         </div>
         {model.state === 'downloading' && <Progress value={model.percent ?? 0} aria-label={`${model.name} download progress`} />}
         {model.state === 'downloading' && <p className="text-xs text-muted-foreground">{model.percent === null ? 'Downloading…' : `${model.percent}%`}</p>}
+        {model.id === 'real_esrgan' && model.runner_installed && <p className="text-xs text-muted-foreground">Included with the Unraid image. Rebuild and redeploy that image to install the runner.</p>}
         {model.error && <p role="alert" className="text-xs text-destructive">{model.error}</p>}
         {!model.downloadable && <a className="text-xs text-primary underline" href={model.source_url} target="_blank" rel="noreferrer">Publisher setup instructions</a>}
       </div>)}

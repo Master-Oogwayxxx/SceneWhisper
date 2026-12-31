@@ -16,7 +16,7 @@ services:
       - /mnt/user/appdata/docker-compose-projects/SceneWhisper/data:/data
       - /mnt/user/appdata/docker-compose-projects/SceneWhisper/hf-cache:/root/.cache/huggingface
       # Keep model code, weights, and executable runner wrappers across rebuilds.
-      - /mnt/user/appdata/docker-compose-projects/SceneWhisper/quality:/opt/quality
+      - /mnt/user/appdata/docker-compose-projects/SceneWhisper/quality/models:/opt/quality/models
     # GPU hosts:
     deploy:
       resources:

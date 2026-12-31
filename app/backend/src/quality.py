@@ -49,7 +49,9 @@ def _runner_path(name: str) -> str | None:
         return str(bundled)
     # Native development environments can use the same wrapper checked into
     # the Unraid packaging tree, with dependencies installed in that venv.
-    source_tree = Path(__file__).resolve().parents[3] / "docker" / "unraid" / "quality-runners" / name
+    # Source checkouts store adapters as Python files; image builds install
+    # executable wrappers under /opt/quality/runners instead.
+    source_tree = Path(__file__).resolve().parents[3] / "docker" / "unraid" / "quality-runners" / f"{name}.py"
     return str(source_tree) if source_tree.is_file() else None
 
 

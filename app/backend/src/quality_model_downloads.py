@@ -65,7 +65,9 @@ def list_models() -> list[dict]:
         runner = os.getenv(f"SCENEWHISPER_{key.upper()}_RUNNER")
         if key == "real_esrgan":
             bundled = Path("/opt/quality/runners/real_esrgan")
-            source_tree = Path(__file__).resolve().parents[3] / "docker" / "unraid" / "quality-runners" / "real_esrgan"
+            # The development source tree contains the Python adapter; the
+            # packaged image replaces it with an executable wrapper.
+            source_tree = Path(__file__).resolve().parents[3] / "docker" / "unraid" / "quality-runners" / "real_esrgan.py"
             if not runner and bundled.is_file():
                 runner = str(bundled)
             elif not runner and source_tree.is_file():

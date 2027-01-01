@@ -15,7 +15,7 @@ class QualityConfig(BaseModel):
     denoise_strength: int = Field(5, ge=1, le=20)
     upscale: Literal["off", "ffmpeg", "real_esrgan", "basicvsr_pp"] = "off"
     scale: Literal[2, 4] = 2
-    motion: Literal["off", "rife"] = "off"
+    motion: Literal["off", "ffmpeg", "rife"] = "off"
     motion_multiplier: Literal[2, 4] = 2
     sharpen: bool = False
     color: bool = False
@@ -172,6 +172,8 @@ async def run_quality_pipeline(
                         filters.append("eq=contrast=1.04:saturation=1.04")
                     if config.sharpen:
                         filters.append("unsharp=5:5:0.5")
+                if kind == "motion" and method == "ffmpeg":
+                    filters.append(f"minterpolate=fps=source_fps*{config.motion_multiplier}:mi_mode=mci")
                 await _run_command(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(current), "-map", "0:v:0", "-an", "-vf", ",".join(filters), "-c:v", "ffv1", str(target)], cancel_event)
             current = target
             await progress(90 * (index + 1) / len(steps))

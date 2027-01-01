@@ -34,10 +34,26 @@ type Props = { value: QualityConfig; onChange: (value: QualityConfig) => void; m
 
 export function QualityOptions({ value, onChange, models }: Props) {
   const set = <K extends keyof QualityConfig>(key: K, next: QualityConfig[K]) => onChange({ ...value, [key]: next })
+  // Compare the full config so a preset remains highlighted only while the user
+  // has not changed one of its pipeline settings manually.
+  const isPresetSelected = (preset: QualityConfig) =>
+    (Object.keys(preset) as Array<keyof QualityConfig>).every(key => value[key] === preset[key])
+
   return <div className="space-y-3 rounded-lg border p-3">
-    <p className="font-medium">Video quality pipeline</p>
+    <p className="font-medium">Vide Quality Pipeline</p>
     <div className="flex flex-wrap gap-2" aria-label="Quality presets">
-      {Object.entries(PRESETS).map(([name, preset]) => <Button key={name} type="button" variant="outline" size="sm" disabled={(preset.upscale === 'real_esrgan' && !models.real_esrgan) || (preset.motion === 'rife' && !models.rife)} onClick={() => onChange({ ...preset })}>{name}</Button>)}
+      {Object.entries(PRESETS).map(([name, preset]) => {
+        const selected = isPresetSelected(preset)
+        return <Button
+          key={name}
+          type="button"
+          variant={selected ? 'default' : 'outline'}
+          size="sm"
+          aria-pressed={selected}
+          disabled={(preset.upscale === 'real_esrgan' && !models.real_esrgan) || (preset.motion === 'rife' && !models.rife)}
+          onClick={() => onChange({ ...preset })}
+        >{name}</Button>
+      })}
     </div>
     <p className="text-xs text-muted-foreground">Steps run in order. Model options require an installed runner on the backend.</p>
     <div className="grid grid-cols-2 gap-3">

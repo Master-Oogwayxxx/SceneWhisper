@@ -6,8 +6,12 @@ services:
     labels:
       net.unraid.docker.icon: "file:///mnt/user/appdata/docker-compose-projects/SceneWhisper/icons/scene_whisper_worker.png"
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: docker/unraid/Dockerfile
+    # The shared image installs quality runners; Compose starts only its API
+    # process because the frontend runs as a separate service here.
+    working_dir: /app/backend
+    command: ["python3.11", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8010"]
     ports:
       - "8010:8010"
     runtime: nvidia
@@ -15,7 +19,7 @@ services:
       - /mnt/user/videos:/videos
       - /mnt/user/appdata/docker-compose-projects/SceneWhisper/data:/data
       - /mnt/user/appdata/docker-compose-projects/SceneWhisper/hf-cache:/root/.cache/huggingface
-      # Keep model code, weights, and executable runner wrappers across rebuilds.
+      # Only downloaded checkpoints persist; runner wrappers come from the image.
       - /mnt/user/appdata/docker-compose-projects/SceneWhisper/quality/models:/opt/quality/models
     # GPU hosts:
     deploy:
@@ -39,9 +43,8 @@ services:
       NVIDIA_DRIVER_CAPABILITIES: compute,utility,video
       HF_HUB_ENABLE_HF_TRANSFER: "1"
       HF_TOKEN: "${HF_TOKEN:-}"
-      # Model choices become available after these runner files are installed.
+      # These paths point to wrappers installed by the shared image.
       SCENEWHISPER_RIFE_RUNNER: /opt/quality/runners/rife
-      SCENEWHISPER_FILM_RUNNER: /opt/quality/runners/film
       SCENEWHISPER_FASTDVDNET_RUNNER: /opt/quality/runners/fastdvdnet
       SCENEWHISPER_BASICVSR_PP_RUNNER: /opt/quality/runners/basicvsr_pp
       SCENEWHISPER_REAL_ESRGAN_RUNNER: /opt/quality/runners/real_esrgan

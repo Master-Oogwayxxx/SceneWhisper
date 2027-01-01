@@ -35,6 +35,16 @@ def test_download_publishes_complete_file(monkeypatch, tmp_path):
     assert row["downloaded"] and row["state"] == "completed"
 
 
+def test_list_models_reports_all_installed_runners(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCENEWHISPER_MODEL_DIR", str(tmp_path))
+    for name in downloads.MODELS:
+        runner = tmp_path / name
+        runner.write_text("runner")
+        monkeypatch.setenv(f"SCENEWHISPER_{name.upper()}_RUNNER", str(runner))
+
+    assert {row["id"] for row in downloads.list_models() if row["runner_installed"]} == set(downloads.MODELS)
+
+
 def test_short_download_is_not_published(monkeypatch, tmp_path):
     monkeypatch.setenv("SCENEWHISPER_MODEL_DIR", str(tmp_path))
     monkeypatch.setattr(downloads, "urlopen", lambda *_args, **_kwargs: FakeResponse(b"invalid"))

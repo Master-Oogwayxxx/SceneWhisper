@@ -7,6 +7,8 @@ import threading
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from .quality import _runner_path
+
 
 # Direct checkpoints and model packages are stored under the persistent model
 # volume. RIFE archives are unpacked into the runner's expected tree.
@@ -62,18 +64,9 @@ def list_models() -> list[dict]:
         jobs = {key: value.copy() for key, value in _jobs.items()}
     result = []
     for key, spec in MODELS.items():
-        runner = os.getenv(f"SCENEWHISPER_{key.upper()}_RUNNER")
-        if key == "real_esrgan":
-            bundled = Path("/opt/quality/runners/real_esrgan")
-            # The development source tree contains the Python adapter; the
-            # packaged image replaces it with an executable wrapper.
-            source_tree = Path(__file__).resolve().parents[3] / "docker" / "unraid" / "quality-runners" / "real_esrgan.py"
-            if not runner and bundled.is_file():
-                runner = str(bundled)
-            elif not runner and source_tree.is_file():
-                runner = str(source_tree)
-        if not runner or not Path(runner).is_file():
-            runner = None
+        # Settings must use the same runner lookup as task validation and
+        # execution, including bundled wrappers and explicit overrides.
+        runner = _runner_path(key)
         destination = _destination(key) if spec["url"] else None
         if spec.get("archive"):
             downloaded = any((_model_dir() / key).rglob("flownet.pkl"))
